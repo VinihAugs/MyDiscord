@@ -1,0 +1,36 @@
+/** Local playback only: each input gets its own gain, never edits remote tracks. */
+export class AudioMixer {
+    private inputs = new Map<string, {
+        source: MediaStreamAudioSourceNode;
+        gain: GainNode;
+        volume: number;
+    }>();
+    private muted = false;
+    constructor(readonly context: AudioContext) { }
+    attach(id: string, stream: MediaStream, volume = 100) {
+        this.detach(id);
+        if (!stream.getAudioTracks().length)
+            return;
+        const source = this.context.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+        const gain = this.context.createGain();
+        gain.gain.value = this.muted ? 0 : this.level(volume);
+        source.connect(gain);
+        gain.connect(this.context.destination);
+        this.inputs.set(id, { source, gain, volume });
+    }
+    setVolume(id: string, volume: number) { const input = this.inputs.get(id); if (input) {
+        input.volume = volume;
+        input.gain.gain.setTargetAtTime(this.muted ? 0 : this.level(volume), this.context.currentTime, 0.015);
+    } }
+    setMuted(muted: boolean) { this.muted = muted; for (const [id, input] of this.inputs)
+        this.setVolume(id, input.volume); }
+    private level(volume: number) { return Math.max(0, Math.min(200, Number.isFinite(volume) ? volume : 100)) / 100; }
+    detach(id: string) { const input = this.inputs.get(id); if (input) {
+        input.source.disconnect();
+        input.gain.disconnect();
+        this.inputs.delete(id);
+    } }
+    async resume() { await this.context.resume(); }
+    close() { for (const id of this.inputs.keys())
+        this.detach(id); void this.context.close(); }
+}
