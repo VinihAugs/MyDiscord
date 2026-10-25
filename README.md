@@ -85,3 +85,17 @@ O banco armazena apenas salas, presença, mensagens e sinalização temporária;
 - `lib/audio-mixer.ts` e `lib/media-routing.ts`: áudio e separação das mídias.
 - `db/migrations/`: schema PostgreSQL versionado.
 - `tests/`: testes de comportamento.
+
+## Dispositivos, fundos e indicador de fala
+
+Na sala, abra a **engrenagem** para selecionar microfone e fone/saída de áudio. A troca de microfone durante a chamada preserva o estado mudo; a troca de saída mantém os volumes individuais. A seleção de saída depende de `AudioContext.setSinkId`; quando o navegador não oferece essa API, o painel informa que a saída deve ser escolhida no sistema. A permissão de microfone pode ser necessária para revelar nomes e saídas. Há atualização da lista ao conectar/desconectar dispositivos e teste de saída com um tom curto.
+
+A webcam oferece **Original, Desfocado, Cor lisa e Minha imagem** (PNG/JPEG/WebP até 8 MB). A segmentação usa MediaPipe localmente. Runtime WASM e modelos são copiados da dependência fixada para o próprio domínio durante `prebuild`/`predev`; não é necessária chave de IA ou um serviço remoto de imagens. O vídeo composto, e não apenas a prévia, é enviado para os participantes. Ao carregar o efeito, a saída original é pausada; uma falha não reativa silenciosamente o fundo real. Original mostra o ambiente real. Os efeitos exigem WebGL, canvas.captureStream e recursos do dispositivo; podem reduzir o FPS em aparelhos mais fracos.
+
+Os IDs de dispositivos e o modo de fundo ficam no navegador. Imagens de fundo ficam apenas na memória da aba; após recarregar, um fundo personalizado é substituído por cor lisa até você escolher outra imagem. Nenhuma imagem personalizada ou amostra do microfone é enviada a um serviço de análise.
+
+O indicador de fala usa a amplitude do áudio do microfone (local e recebido), com limiar, ataque e liberação para evitar piscar entre sílabas. Ele não mede o som da transmissão nem depende dos volumes ajustados para ouvir. Não é reconhecimento de voz: ruído forte também pode acendê-lo. O pulso visual respeita a preferência de movimento reduzido.
+
+Para volumes, **clique no nome** na lateral, no cartão de vídeo, no chat ou no nome da transmissão: o mesmo menu contém **Voz do usuário** e **Áudio da transmissão**, de 0% a 200%, e restauração para 100%. Ajustes de transmissão feitos antes de ela enviar áudio são aplicados quando o áudio chega. Os volumes afetam exclusivamente o ouvinte que os alterou.
+
+A engrenagem também oferece redução de ruído do próprio microfone, ativada por padrão e salva no navegador. O controle usa `noiseSuppression` nativo, depende do suporte do navegador e preserva o estado mudo. Não afeta a transmissão; cancelamento de eco permanece habilitado. A qualidade depende do navegador e do dispositivo.

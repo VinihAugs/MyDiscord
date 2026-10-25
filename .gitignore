@@ -10,3 +10,6 @@ next-env.d.ts
 *.pem
 npm-debug.log*
 .DS_Store
+
+# Copied from the pinned MediaPipe dependency during dev/build
+public/segmentation/

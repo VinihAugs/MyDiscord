@@ -1,0 +1,28 @@
+'use client';
+import { useEffect, useRef } from 'react';
+import { Settings2, X, Mic, Headphones, Camera } from 'lucide-react';
+import type { BackgroundMode } from '../lib/webcam-effects';
+type Props = {
+  noiseEnabled: boolean; noiseSupported: boolean; onNoise(enabled: boolean): void;
+  devices: MediaDeviceInfo[]; micId: string; outputId: string; outputSupported: boolean;
+  mode: BackgroundMode; stream: MediaStream | null; cameraOn: boolean; busy: boolean;
+  speaking: boolean; notice: string;
+  onInput(id: string): void; onOutput(id: string): void; onBackground(mode: BackgroundMode): void;
+  onImage(file: File): void; onUnlock(): void; onRefresh(): void; onTest(): void; onCamera(): void; onClose(): void;
+};
+export function MediaSettings(props: Props) {
+  const dialog = useRef<HTMLDialogElement>(null), video = useRef<HTMLVideoElement>(null);
+  useEffect(() => { const previous = document.activeElement as HTMLElement | null; dialog.current?.showModal(); return () => { dialog.current?.close(); previous?.focus(); }; }, []);
+  useEffect(() => { if (video.current) { video.current.srcObject = props.stream; if (props.stream) void video.current.play().catch(() => {}); } }, [props.stream, props.cameraOn]);
+  const inputs = props.devices.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default');
+  const outputs = props.devices.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
+  return <dialog ref={dialog} className="settings-modal" aria-labelledby="settings-heading" onCancel={event => { event.preventDefault(); props.onClose(); }}>
+    <div className="settings-heading"><span><Settings2 size={20}/><h2 id="settings-heading">Voz, áudio e câmera</h2></span><button aria-label="Fechar configurações" onClick={props.onClose}><X size={20}/></button></div>
+    <p className="settings-description">Escolha seus dispositivos e como você aparece para a sala.</p>
+    <section className="device-settings"><h3><Mic size={15}/> Microfone</h3><label htmlFor="microphone-device">Dispositivo de entrada</label><select id="microphone-device" value={props.micId} disabled={props.busy} onChange={e => props.onInput(e.target.value)}><option value="">Padrão do sistema</option>{inputs.map((d, i) => <option value={d.deviceId} key={d.deviceId}>{d.label || `Microfone ${i + 1}`}</option>)}</select><label className="noise-toggle"><input type="checkbox" role="switch" checked={props.noiseEnabled} disabled={props.busy || !props.noiseSupported} onChange={event => props.onNoise(event.target.checked)}/> Redução de ruído do meu microfone</label><p className="settings-help">{props.noiseSupported ? 'Reduz sons de fundo usando o processamento do navegador. Não altera o áudio da transmissão.' : 'Este navegador não oferece controle de redução de ruído.'}</p><p className={'voice-status ' + (props.speaking ? 'talking' : '')}><i/>{props.speaking ? 'Sua voz está sendo detectada' : 'Ligue o microfone e fale para ver o indicador'}</p></section>
+    <section className="device-settings"><h3><Headphones size={15}/> Fone / saída de áudio</h3><label htmlFor="output-device">Dispositivo de saída</label><select id="output-device" value={props.outputId} disabled={props.busy || !props.outputSupported} onChange={e => props.onOutput(e.target.value)}><option value="">Padrão do sistema</option>{outputs.map((d, i) => <option value={d.deviceId} key={d.deviceId}>{d.label || `Saída de áudio ${i + 1}`}</option>)}</select>{!props.outputSupported && <p className="settings-help">Este navegador usa a saída escolhida no sistema. A troca dentro do site não é suportada aqui.</p>}<div className="settings-actions"><button disabled={props.busy} onClick={props.onTest}>Testar saída</button><button disabled={props.busy} onClick={props.onUnlock}>Liberar nomes dos dispositivos</button><button disabled={props.busy} onClick={props.onRefresh}>Atualizar lista</button></div><p className="settings-help">A permissão de microfone libera a lista. Ao trocar de fone, os volumes individuais são mantidos.</p></section>
+    <section className="device-settings"><h3><Camera size={15}/> Fundo da webcam</h3><div className="background-options">{[{id:'none',label:'Original'},{id:'blur',label:'Desfocado'},{id:'solid',label:'Cor lisa'},{id:'image',label:'Minha imagem'}].map(item => <button key={item.id} aria-pressed={props.mode === item.id} className={props.mode === item.id ? 'selected' : ''} disabled={props.busy} onClick={() => props.onBackground(item.id as BackgroundMode)}>{item.label}</button>)}</div><label className="background-upload">Escolher imagem de fundo<input aria-label="Imagem de fundo da webcam" type="file" accept="image/jpeg,image/png,image/webp" disabled={props.busy} onChange={e => { const file = e.target.files?.[0]; if (file) props.onImage(file); e.target.value = ''; }}/></label><small className="settings-help">PNG, JPEG ou WebP · até 8 MB · a imagem fica neste dispositivo.</small><div className="camera-settings-preview">{props.cameraOn && props.stream ? <video ref={video} autoPlay muted playsInline aria-label="Prévia dos efeitos da webcam"/> : <p>A câmera está desligada.</p>}</div><button className="outline" disabled={props.busy} onClick={props.onCamera}>{props.cameraOn ? 'Desligar webcam' : 'Ligar webcam'}</button><p className="settings-help">O efeito é aplicado ao vídeo enviado para todos. Original mostra seu fundo real.</p></section>
+    {props.notice && <p className="settings-notice" role="status">{props.notice}</p>}{props.busy && <p className="settings-notice" role="status">Aplicando configuração…</p>}
+    <div className="settings-footer"><span>O indicador acende ao detectar áudio no microfone.</span><button className="primary" onClick={props.onClose}>Concluir</button></div>
+  </dialog>;
+}

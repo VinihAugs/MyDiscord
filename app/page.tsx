@@ -1,8 +1,12 @@
 'use client';
+import { MediaSettings } from '../components/media-settings';
+import { WebcamEffects, type BackgroundMode } from '../lib/webcam-effects';
+import { watchVoice } from '../lib/voice-activity';
+import { applyNoiseSuppression, replaceOutgoingStream } from '../lib/media-devices';
 import { routeRemoteMedia, type RemoteMedia } from '../lib/media-routing';
 import { AudioMixer } from '../lib/audio-mixer';
-import { useEffect, useRef, useState } from 'react';
-import { AudioLines, ArrowUpRight, Plus, Link2, ShieldCheck, Headphones, Mic, MicOff, MonitorUp, MessageSquare, X, Send, Copy, LogOut, Users, ChevronRight, Radio, Volume2, Video as CameraIcon, VideoOff, HeadphoneOff, PhoneOff, Hash, Timer, ArrowRight, Check, Maximize2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AudioLines, ArrowUpRight, Plus, Link2, ShieldCheck, Headphones, Mic, MicOff, MonitorUp, MessageSquare, X, Send, Copy, LogOut, Users, ChevronRight, Radio, Volume2, Video as CameraIcon, VideoOff, HeadphoneOff, PhoneOff, Hash, Timer, ArrowRight, Check, Maximize2, Settings2 } from 'lucide-react';
 type Member = {
     id: string;
     name: string;
@@ -18,10 +22,145 @@ export default function Page() {
         camera: boolean;
         screen: boolean;
     }>>({});
+    const [settingsOpen, setSettingsOpen] = useState(false), [settingsBusy, setSettingsBusy] = useState(false), [settingsNotice, setSettingsNotice] = useState(''), [devices, setDevices] = useState<MediaDeviceInfo[]>([]), [selectedMic, setSelectedMic] = useState(''), [selectedOutput, setSelectedOutput] = useState(''), [backgroundMode, setBackgroundMode] = useState<BackgroundMode>('none'), [speaking, setSpeaking] = useState<Record<string, boolean>>({});
+    const [noiseEnabled, setNoiseEnabled] = useState(true), [noiseSupported, setNoiseSupported] = useState(false);
+    const noisePreference = useRef(true);
+    const inputDevice = useRef(''), outputDevice = useRef(''), modeRef = useRef<BackgroundMode>('none'), backgroundImage = useRef<HTMLImageElement | undefined>(undefined), rawCamera = useRef<MediaStream | null>(null), cameraEffects = useRef<WebcamEffects | null>(null), settingLock = useRef(false), settingGeneration = useRef(0);
+    const onActivity = useCallback((id: string, value: boolean) => setSpeaking(previous => previous[id] === value ? previous : { ...previous, [id]: value }), []);
+    const [volumeMenu, setVolumeMenu] = useState<{id:string;x:number;y:number}|null>(null);
     const mixer = useRef<AudioMixer | null>(null);
     const camera = useRef<MediaStream | null>(null), deafRef = useRef(false);
     const current = useRef<Session | null>(null), pcs = useRef<Record<string, any>>({}), audio = useRef<MediaStream | null>(null), screen = useRef<MediaStream | null>(null), ice = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]), cursor = useRef(0), bottom = useRef<HTMLDivElement>(null);
     useEffect(() => { const invitation = new URLSearchParams(location.search).get('room') || ''; setInvite(invitation); setLobby(!!invitation); setName(localStorage.getItem('elo-name') || ''); }, []);
+    useEffect(() => {
+        try {
+            inputDevice.current = localStorage.getItem('yoda-input') || ''; outputDevice.current = localStorage.getItem('yoda-output') || '';
+            const saved = localStorage.getItem('yoda-background');
+            modeRef.current = saved === 'blur' || saved === 'solid' ? saved : saved === 'image' ? 'solid' : 'none';
+            setSelectedMic(inputDevice.current); setSelectedOutput(outputDevice.current); setBackgroundMode(modeRef.current);
+        } catch {}
+        noisePreference.current = localStorage.getItem('yoda-noise') !== 'false'; setNoiseEnabled(noisePreference.current);
+        setNoiseSupported(!!navigator.mediaDevices?.getSupportedConstraints().noiseSuppression);
+        void refreshDevices();
+        const changed = () => { void refreshDevices(); };
+        navigator.mediaDevices?.addEventListener('devicechange', changed);
+        return () => navigator.mediaDevices?.removeEventListener('devicechange', changed);
+    }, []);
+    function savePreference(key: string, value: string) { try { localStorage.setItem(key, value); } catch {} }
+    async function refreshDevices() {
+        if (!navigator.mediaDevices?.enumerateDevices) { setSettingsNotice('Este navegador não consegue listar os dispositivos.'); return; }
+        try {
+            const list = await navigator.mediaDevices.enumerateDevices(); setDevices(list);
+            if (list.some(d => d.kind === 'audioinput' && d.label) && inputDevice.current && !list.some(d => d.deviceId === inputDevice.current)) {
+                inputDevice.current = ''; setSelectedMic(''); savePreference('yoda-input', ''); setSettingsNotice('O microfone escolhido foi desconectado. A próxima ativação usará o padrão do sistema.');
+            }
+            if (list.some(d => d.kind === 'audiooutput' && d.label) && outputDevice.current && !list.some(d => d.deviceId === outputDevice.current)) {
+                outputDevice.current = ''; setSelectedOutput(''); savePreference('yoda-output', ''); await mixer.current?.setOutputDevice(''); setSettingsNotice('A saída escolhida foi desconectada. Usando a saída padrão do sistema.');
+            }
+        } catch { setSettingsNotice('Não foi possível atualizar a lista de dispositivos.'); }
+    }
+    async function unlockDevices() {
+        if (settingLock.current) return;
+        const operation = ++settingGeneration.current; settingLock.current = true; setSettingsBusy(true);
+        let temporary: MediaStream | null = null;
+        try { if (!audio.current?.getAudioTracks().some(t => t.readyState === 'live')) temporary = await navigator.mediaDevices.getUserMedia({ audio: true }); await refreshDevices(); setSettingsNotice('Lista atualizada. A permissão temporária não transmite áudio.'); }
+        catch { setSettingsNotice('Permita o microfone no navegador para listar os dispositivos.'); }
+        finally { temporary?.getTracks().forEach(t => t.stop()); if (settingGeneration.current === operation) { settingLock.current = false; setSettingsBusy(false); } }
+    }
+    async function changeNoise(enabled: boolean) {
+        if (settingLock.current || !noiseSupported) return;
+        const operation = ++settingGeneration.current; settingLock.current = true; setSettingsBusy(true); setSettingsNotice('');
+        try {
+            const track = audio.current?.getAudioTracks().find(track => track.readyState === 'live');
+            if (track) await applyNoiseSuppression(track, enabled);
+            if (operation !== settingGeneration.current) return;
+            noisePreference.current = enabled; setNoiseEnabled(enabled); savePreference('yoda-noise', String(enabled));
+            setSettingsNotice(enabled ? 'Redução de ruído ativada.' : 'Redução de ruído desativada.');
+        } catch { if (operation === settingGeneration.current) setSettingsNotice('O navegador não conseguiu aplicar a redução de ruído. A configuração anterior foi mantida.'); }
+        finally { if (operation === settingGeneration.current) { settingLock.current = false; setSettingsBusy(false); } }
+    }
+    function audioConstraints(id = inputDevice.current): MediaTrackConstraints { return { ...(id ? { deviceId: { exact: id } } : {}), echoCancellation: true, noiseSuppression: noisePreference.current, autoGainControl: true }; }
+    const connections = () => Object.values(pcs.current).map((peer: any) => peer.pc as RTCPeerConnection);
+    async function changeInput(id: string) {
+        if (settingLock.current) return;
+        const operation = ++settingGeneration.current; settingLock.current = true; setSettingsBusy(true); setSettingsNotice('');
+        let next: MediaStream | null = null;
+        try {
+            const previous = audio.current, activeSession = current.current?.id;
+            if (previous?.getAudioTracks().some(t => t.readyState === 'live')) {
+                next = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(id) });
+                if (!activeSession || current.current?.id !== activeSession) { next.getTracks().forEach(t => t.stop()); return; }
+                next.getAudioTracks().forEach(t => t.enabled = previous.getAudioTracks().some(t => t.enabled));
+                await replaceOutgoingStream(connections(), previous, next, 'audio');
+                if (current.current?.id !== activeSession) { next.getTracks().forEach(t => t.stop()); return; }
+                audio.current = next; previous.getTracks().forEach(t => t.stop());
+                next.getAudioTracks()[0].onended = () => { if (audio.current === next) { setMic(false); void publishState(); } };
+            }
+            inputDevice.current = id; setSelectedMic(id); savePreference('yoda-input', id); await refreshDevices();
+            setSettingsNotice('Microfone selecionado. O estado ligado/desligado foi mantido.');
+        } catch { next?.getTracks().forEach(t => t.stop()); setSettingsNotice('Não foi possível trocar o microfone. O anterior foi mantido.'); }
+        finally { if (settingGeneration.current === operation) { settingLock.current = false; setSettingsBusy(false); } }
+    }
+    async function changeOutput(id: string) {
+        if (settingLock.current) return;
+        const operation = ++settingGeneration.current; settingLock.current = true; setSettingsBusy(true);
+        try { await mixer.current?.setOutputDevice(id); outputDevice.current = id; setSelectedOutput(id); savePreference('yoda-output', id); setSettingsNotice('Saída de áudio atualizada; volumes individuais preservados.'); }
+        catch { setSettingsNotice('Não foi possível usar essa saída. Confira a permissão ou escolha a saída nas configurações do sistema.'); }
+        finally { if (settingGeneration.current === operation) { settingLock.current = false; setSettingsBusy(false); } }
+    }
+    function effectFailed(error: Error) { setSettingsNotice(error.message); setError(error.message); }
+    async function changeBackground(mode: BackgroundMode, image = backgroundImage.current) {
+        if (settingLock.current) return;
+        if (mode === 'image' && !image) { setSettingsNotice('Escolha uma imagem de fundo abaixo antes de aplicar.'); return; }
+        const operation = ++settingGeneration.current; settingLock.current = true; setSettingsBusy(true); setSettingsNotice('');
+        let created: WebcamEffects | null = null;
+        const previous = camera.current, raw = rawCamera.current, activeSession = current.current?.id;
+        try {
+            if (raw && previous) {
+                if (mode !== 'none' && cameraEffects.current?.stream.getVideoTracks().some(t => t.readyState === 'live')) cameraEffects.current.setBackground(mode, image);
+                else {
+                    // Pause raw output immediately while preparing a privacy effect.
+                    if (mode !== 'none' && previous === raw) previous.getVideoTracks().forEach(t => t.enabled = false);
+                    // Segmentation reads enabled raw tracks; the sender is separately detached below.
+                    if (mode !== 'none' && previous === raw) {
+                        camera.current = null; // New peers must not receive raw frames while the effect loads.
+                        await Promise.all((Object.values(pcs.current) as any[]).map(async peer => { if (peer.cameraSender) await peer.cameraSender.replaceTrack(null); }));
+                        raw.getVideoTracks().forEach(t => t.enabled = true);
+                    }
+                    let next = raw;
+                    if (mode !== 'none') { created = await WebcamEffects.create(raw, mode, image, effectFailed); next = created.stream; }
+                    if (!activeSession || current.current?.id !== activeSession) { created?.close(); return; }
+                    // A temporarily detached sender is restored by replacing its video transceiver.
+                    await replaceCameraSource(previous, next);
+                    camera.current = next; cameraEffects.current?.close(); cameraEffects.current = created;
+                    raw.getVideoTracks().forEach(t => t.enabled = true);
+                }
+            }
+            modeRef.current = mode; setBackgroundMode(mode); backgroundImage.current = image; savePreference('yoda-background', mode);
+            setSettingsNotice(mode === 'none' ? 'Fundo original: seu ambiente real está visível.' : 'Efeito aplicado ao vídeo enviado à sala.');
+        } catch { created?.close(); if (previous === raw) { raw?.getVideoTracks().forEach(t => t.enabled = false); if (current.current?.id === activeSession) camera.current = previous; } setSettingsNotice('Não foi possível aplicar o efeito. Escolha Original para voltar sem efeito; o vídeo foi pausado para não expor o fundo.'); }
+        finally { if (settingGeneration.current === operation) { settingLock.current = false; setSettingsBusy(false); } }
+    }
+    async function replaceCameraSource(previous: MediaStream, next: MediaStream) {
+        const track = next.getVideoTracks()[0], changed: Array<{peer:any;sender:RTCRtpSender;old:MediaStreamTrack|null;added:boolean}> = [];
+        const results = await Promise.allSettled((Object.values(pcs.current) as any[]).map(async peer => {
+            const sender: RTCRtpSender | undefined = peer.cameraSender || peer.pc.getSenders().find((sender:RTCRtpSender) => sender.track && previous.getTracks().includes(sender.track));
+            if (sender) { const old = sender.track; await sender.replaceTrack(track); peer.cameraSender = sender; changed.push({peer,sender,old,added:false}); }
+            else { const added = peer.pc.addTrack(track,next); peer.cameraSender = added; changed.push({peer,sender:added,old:null,added:true}); }
+        }));
+        if (results.some(result => result.status === 'rejected')) {
+            await Promise.allSettled(changed.map(async change => { if (change.added) {change.peer.pc.removeTrack(change.sender);change.peer.cameraSender=null;} else await change.sender.replaceTrack(change.old); }));
+            throw new Error('Não foi possível atualizar a webcam.');
+        }
+    }
+    async function loadBackgroundImage(file: File) {
+        if (settingLock.current) return;
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) { setSettingsNotice('Escolha PNG, JPEG ou WebP de até 8 MB.'); return; }
+        const url = URL.createObjectURL(file), image = new Image();
+        try { image.src = url; await image.decode(); await changeBackground('image', image); }
+        catch { setSettingsNotice('Não foi possível abrir essa imagem.'); }
+        finally { URL.revokeObjectURL(url); }
+    }
     useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
     async function api(body: any, s = current.current) { const r = await fetch('/api/room', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...s, ...body }) }); const d: any = await r.json(); if (!r.ok)
         throw Error(d.error || 'Não foi possível conectar.'); return d; }
@@ -32,6 +171,7 @@ export default function Page() {
         if (!mixer.current)
             mixer.current = new AudioMixer(new AudioContext());
         void mixer.current.resume();
+        if (outputDevice.current) { try { await mixer.current.setOutputDevice(outputDevice.current); } catch { outputDevice.current = ''; setSelectedOutput(''); savePreference('yoda-output', ''); } }
         const config: any = await fetch('/api/ice').then(r => r.json());
         ice.current = config.iceServers;
         const s = await api({ action: invite ? 'join' : 'create', room: invite, name: name.trim() }, null);
@@ -49,7 +189,7 @@ export default function Page() {
     finally {
         setBusy(false);
     } }
-    function cleanup() { Object.values(pcs.current).forEach((p: any) => p.pc.close()); pcs.current = {}; audio.current?.getTracks().forEach(t => t.stop()); screen.current?.getTracks().forEach(t => t.stop()); camera.current?.getTracks().forEach(t => t.stop()); camera.current = null; setCameraOn(false); setDeaf(false); deafRef.current = false; setMediaStates({}); audio.current = null; screen.current = null; setMic(false); setSharing(false); setRemote({}); setMembers([]); setMessages([]); setVolumes({}); mixer.current?.close(); mixer.current = null; }
+    function cleanup() { setVolumeMenu(null); settingGeneration.current++; settingLock.current = false; setSettingsBusy(false); cameraEffects.current?.close(); cameraEffects.current = null; rawCamera.current?.getTracks().forEach(t => t.stop()); rawCamera.current = null; setSpeaking({}); setSettingsOpen(false); Object.values(pcs.current).forEach((p: any) => p.pc.close()); pcs.current = {}; audio.current?.getTracks().forEach(t => t.stop()); screen.current?.getTracks().forEach(t => t.stop()); camera.current?.getTracks().forEach(t => t.stop()); camera.current = null; setCameraOn(false); setDeaf(false); deafRef.current = false; setMediaStates({}); audio.current = null; screen.current = null; setMic(false); setSharing(false); setRemote({}); setMembers([]); setMessages([]); setVolumes({}); mixer.current?.close(); mixer.current = null; }
     async function leave() { try {
         await api({ action: 'leave' });
     }
@@ -61,7 +201,7 @@ export default function Page() {
         const p: any = { pc, making: false, ignore: false, pending: [], streams: new Map<string, MediaStream>(), screenId: null, cameraId: null };
         pcs.current[id] = p;
         for (const s of [audio.current, screen.current, camera.current])
-            s?.getTracks().forEach(t => pc.addTrack(t, s));
+            s?.getTracks().forEach(t => { const sender = pc.addTrack(t, s); if (s === camera.current) p.cameraSender = sender; });
         pc.onicecandidate = e => { if (e.candidate)
             void signal(id, { candidate: e.candidate.toJSON() }); };
         pc.onnegotiationneeded = async () => { try {
@@ -155,25 +295,25 @@ export default function Page() {
         running = false;
     } } void poll(); const t = setInterval(poll, 1500); const exit = () => { if (current.current)
         navigator.sendBeacon('/api/room', new Blob([JSON.stringify({ ...current.current, action: 'leave' })], { type: 'application/json' })); }; window.addEventListener('pagehide', exit); return () => { stopped = true; clearInterval(t); window.removeEventListener('pagehide', exit); }; }, [session]);
-    async function toggleMic() { try {
-        if (audio.current) {
-            audio.current.getAudioTracks().forEach(t => t.enabled = !mic);
-            setMic(!mic);
-            void publishState();
-            return;
-        }
-        const activeSession = current.current?.id;
-        const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!activeSession || current.current?.id !== activeSession) { s.getTracks().forEach(t => t.stop()); return; }
-        audio.current = s;
-        for (const p of Object.values(pcs.current) as any[])
-            s.getTracks().forEach(t => p.pc.addTrack(t, s));
-        setMic(true);
-        void publishState();
+    async function toggleMic() {
+        let opened: MediaStream | null = null;
+        if (settingLock.current) return;
+        const operation = ++settingGeneration.current; settingLock.current = true; setSettingsBusy(true);
+        try {
+            const existing = audio.current;
+            if (existing?.getAudioTracks().some(t => t.readyState === 'live')) {
+                const enable = !existing.getAudioTracks().some(t => t.enabled);
+                existing.getAudioTracks().forEach(t => t.enabled = enable); setMic(enable); void publishState(); return;
+            }
+            const activeSession = current.current?.id;
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints() }); opened = stream;
+            if (!activeSession || current.current?.id !== activeSession) { stream.getTracks().forEach(t => t.stop()); return; }
+            await replaceOutgoingStream(connections(), existing, stream, 'audio'); audio.current = stream;
+            stream.getAudioTracks()[0].onended = () => { if (audio.current === stream) { setMic(false); void publishState(); } };
+            setMic(true); void publishState(); await refreshDevices();
+        } catch { if (opened && audio.current !== opened) opened.getTracks().forEach(t => t.stop()); setError('Não foi possível abrir o microfone selecionado. Confira o dispositivo e a permissão do navegador.'); }
+        finally { if (settingGeneration.current === operation) { settingLock.current = false; setSettingsBusy(false); } }
     }
-    catch {
-        setError('Permita o acesso ao microfone no navegador.');
-    } }
     async function toggleScreen() { if (screen.current) {
         for (const p of Object.values(pcs.current) as any[])
             for (const sender of p.pc.getSenders())
@@ -204,34 +344,43 @@ export default function Page() {
         await api({ action: 'send', kind: 'state', body: JSON.stringify(localState()) });
     }
     catch { } }
-    async function toggleCamera() { if (camera.current) {
-        const stream = camera.current;
-        for (const p of Object.values(pcs.current) as any[])
-            for (const sender of p.pc.getSenders())
-                if (sender.track && stream.getTracks().includes(sender.track))
-                    p.pc.removeTrack(sender);
-        stream.getTracks().forEach(t => t.stop());
-        camera.current = null;
-        setCameraOn(false);
-        void publishState();
-        return;
-    } try {
-        const activeSession = current.current?.id;
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-        if (!activeSession || current.current?.id !== activeSession) { stream.getTracks().forEach(t => t.stop()); return; }
-        camera.current = stream;
-        for (const p of Object.values(pcs.current) as any[])
-            stream.getTracks().forEach(t => p.pc.addTrack(t, stream));
-        setCameraOn(true);
-        void publishState();
-        stream.getVideoTracks()[0].onended = () => { if (camera.current === stream)
-            void toggleCamera(); };
+    async function toggleCamera() {
+        if (settingLock.current) return;
+        const operation = ++settingGeneration.current; settingLock.current = true; setSettingsBusy(true);
+        let raw: MediaStream | null = null, effect: WebcamEffects | null = null;
+        try {
+            if (camera.current) {
+                const previous = camera.current;
+                for (const peer of Object.values(pcs.current) as any[]) { if (peer.cameraSender) { peer.pc.removeTrack(peer.cameraSender); peer.cameraSender = null; } }
+                cameraEffects.current?.close(); cameraEffects.current = null; rawCamera.current?.getTracks().forEach(t => t.stop()); rawCamera.current = null;
+                camera.current = null; setCameraOn(false); void publishState(); return;
+            }
+            const activeSession = current.current?.id;
+            raw = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24, max: 30 } }, audio: false });
+            if (!activeSession || current.current?.id !== activeSession) { raw.getTracks().forEach(t => t.stop()); return; }
+            rawCamera.current = raw;
+            if (modeRef.current !== 'none') effect = await WebcamEffects.create(raw, modeRef.current, backgroundImage.current, effectFailed);
+            if (current.current?.id !== activeSession) { effect?.close(); raw.getTracks().forEach(t => t.stop()); return; }
+            const output = effect?.stream || raw;
+            for (const peer of Object.values(pcs.current) as any[]) output.getTracks().forEach(t => { peer.cameraSender = peer.pc.addTrack(t, output); });
+            rawCamera.current = raw; camera.current = output; cameraEffects.current = effect;
+            setCameraOn(true); void publishState();
+            raw.getVideoTracks()[0].onended = () => { if (rawCamera.current === raw) void toggleCamera(); };
+        } catch { effect?.close(); raw?.getTracks().forEach(t => t.stop()); if (rawCamera.current === raw) rawCamera.current = null; setError('Não foi possível iniciar a webcam com a configuração escolhida. Confira as permissões ou selecione Original nas configurações.'); }
+        finally { if (settingGeneration.current === operation) { settingLock.current = false; setSettingsBusy(false); } }
     }
-    catch {
-        setError('Não foi possível acessar a webcam. Confira a permissão e se ela está em uso por outro aplicativo.');
-    } }
     function toggleDeaf() { const next = !deafRef.current; deafRef.current = next; setDeaf(next); mixer.current?.setMuted(next); if (!next)
         void mixer.current?.resume(); }
+    function openUserAudio(id: string, event: React.MouseEvent<HTMLElement>) {
+        if (id === current.current?.id) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        setVolumeMenu({ id, x: Math.max(10, Math.min(rect.left, window.innerWidth - 310)), y: Math.max(10, Math.min(rect.bottom + 8, window.innerHeight - 345)) });
+    }
+    useEffect(() => {
+        if (!volumeMenu) return;
+        const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setVolumeMenu(null); };
+        document.addEventListener('keydown', close); return () => document.removeEventListener('keydown', close);
+    }, [volumeMenu]);
     function volumeControl(id: string, kind: 'voice' | 'screen', label: string) { const key = id + ':' + kind, value = volumes[key] ?? 100; return <label className="volume-control"><span><Volume2 size={13}/>{label}<output>{value}%</output></span><input aria-label={label} type="range" min="0" max="200" step="5" value={value} onChange={e => { const n = Number(e.target.value); setVolumes(v => ({ ...v, [key]: n })); mixer.current?.setVolume(key, n); void mixer.current?.resume(); }}/><small>0 = mudo · 100 = original · 200 = amplificado</small></label>; }
     async function send(e: React.FormEvent) { e.preventDefault(); if (!text.trim())
         return; try {
@@ -250,7 +399,7 @@ export default function Page() {
         setError('Copie o endereço da barra do navegador.');
     } }
     const participantState = (id: string) => id === session?.id ? localState() : mediaStates[id] || { mic: false, camera: false, screen: false };
-    return !session ? <main className="landing"><div className="grid-bg"/><header className="landing-header"><a href="/" className="brand"><span className="brand-mark">Y</span> Servidor do Yoda</a><span className="live-note"><i /> sem cadastro</span></header>{ended ? <section className="end-card"><div className="end-icon"><PhoneOff size={32}/></div><h1>O papo fica.<br /><em>A sala, não.</em></h1><p>Você saiu da sala. Se era o último, o convite já encerrou.</p><button className="primary" onClick={() => { setEnded(false); setLobby(true); setError(''); }}>Criar uma nova sala <ArrowRight size={19}/></button></section> : <><section className="landing-hero"><div className="hero-badge"><Timer size={16}/> Salas que somem quando todos saem</div><h1>Servidor do Yoda.<br /><em>Abra, mande o link.</em></h1><p>Chat, voz, webcam e compartilhamento de tela num só lugar.<br />Seu grupo conectado. Sem cadastro, sem histórico depois.</p><button className="primary hero-cta" onClick={() => { setLobby(true); setError(''); }}>Entrar na sala <ArrowRight size={20}/></button><small>Uma nova sala é criada só para você.</small></section><section className="feature-grid">{[{ Icon: MessageSquare, title: 'Chat', description: 'Mensagens em tempo real' }, { Icon: Mic, title: 'Voz e câmera', description: 'Converse cara a cara com o grupo' }, { Icon: MonitorUp, title: 'Tela', description: 'Compartilhe sua tela e áudio' }, { Icon: Link2, title: 'Link', description: 'Quem tem o convite, entra' }].map(({ Icon, title, description }) => <article key={title}><Icon size={24}/><h3>{title}</h3><p>{description}</p></article>)}</section><footer><span>Feito para o agora.</span><span>Até 8 pessoas · volumes individuais · salas temporárias</span></footer></>}{lobby && <div className="modal-backdrop"><form className="lobby-card" onSubmit={e => { e.preventDefault(); void enter(); }}><span className="brand-mark">Y</span><p>Servidor do Yoda {invite ? '· convite para sala' : '· uma nova sala'}</p><h2>Como quer ser chamado?</h2><input autoFocus aria-label="Seu nome" placeholder="Seu nome ou nickname" maxLength={28} value={name} onChange={e => setName(e.target.value)}/><small>{invite ? 'Você vai entrar na sala deste convite.' : 'Ao entrar, você cria uma sala exclusiva para seu grupo.'}</small>{error && <div className="error" role="alert">{error}</div>}<button className="primary" disabled={busy || !name.trim()}>{busy ? 'Conectando…' : invite ? 'Entrar pelo convite' : 'Criar e entrar'}<ArrowRight size={18}/></button><button type="button" className="text-button" onClick={() => { setLobby(false); setInvite(''); setError(''); history.replaceState({}, '', '/'); }}>{invite ? 'Criar uma sala nova' : 'Cancelar'}</button></form></div>}</main> : <div className="room-app"><header className="room-header"><div className="room-brand"><span className="brand-mark">Y</span><div><strong>Servidor do Yoda <span>· #{session.room.slice(0, 8)}</span></strong><small><i /> ativa · encerra quando todos saírem</small></div></div><div className="header-actions"><button className="outline mobile-chat" onClick={() => setChatOpen(v => !v)} aria-label="Abrir chat"><MessageSquare size={17}/></button><button className="outline" onClick={copy}>{copied ? <Check size={15}/> : <Copy size={15}/>}<span>{copied ? 'Link copiado' : 'Copiar convite'}</span></button></div></header><div className="room-layout"><aside className="channels"><div className="channel-label">CANAIS</div><button className="channel selected" onClick={() => { setTab('chat'); setChatOpen(true); }}><Hash size={17}/> geral</button><div className="channel voice"><Volume2 size={17}/> voz <span className="tiny-dot"/></div><div className="channel-members">{members.map(m => <div className="channel-member" key={m.id}><div className="member-name"><span className="small-avatar">{m.name[0]?.toUpperCase()}</span><span>{m.name}{m.id === session.id ? ' (você)' : ''}</span>{participantState(m.id).screen && <MonitorUp size={13}/>} {!participantState(m.id).mic && <MicOff size={13}/>}</div>{m.id !== session.id && volumeControl(m.id, 'voice', `Voz de ${m.name}`)}</div>)}</div><div className="channel-footer"><Users size={15}/>{members.length}/8 na sala<small>Seus volumes afetam só você.</small></div></aside><main className="call-stage">{error && <div className="error" role="alert"><span>{error}</span><button onClick={() => setError('')} aria-label="Fechar aviso"><X size={15}/></button></div>}<div className="stage-toolbar"><span><Volume2 size={15}/> Lounge de voz</span><span><Users size={14}/>{members.length} online</span></div><div className="media-area">{sharing && screen.current && <div className="transmission"><div className="live-badge">AO VIVO · sua tela</div><Video stream={screen.current} muted label="Sua tela"/></div>}{Object.entries(remote).map(([id, media]) => <div key={id} className="remote-output"><GainAudio mixer={mixer.current} id={id + ':voice'} stream={media.voice} volume={volumes[id + ':voice'] ?? 100}/><GainAudio mixer={mixer.current} id={id + ':screen'} stream={media.screen} volume={volumes[id + ':screen'] ?? 100}/>{media.screen && <div className="transmission"><div className="live-badge">AO VIVO · {members.find(m => m.id === id)?.name || 'Participante'}</div><Video stream={media.screen} muted label={'Tela de ' + (members.find(m => m.id === id)?.name || 'Participante')}/>{media.screen.getAudioTracks().length ? volumeControl(id, 'screen', 'Transmissão de ' + (members.find(m => m.id === id)?.name || 'Participante')) : <small className="no-screen-audio">Esta transmissão está sem áudio compartilhado.</small>}</div>}</div>)}<div className={'participants-grid ' + (sharing || Object.values(remote).some(m => m.screen) ? 'compact' : '')}>{members.map((m, i) => { const own = m.id === session.id, camStream = own ? camera.current : remote[m.id]?.camera, state = participantState(m.id); return <article className={'participant-tile ' + (camStream ? 'has-camera' : '')} key={m.id}>{camStream ? <Video stream={camStream} muted mirror={own} label={'Webcam de ' + m.name}/> : <div className={'tile-avatar color' + i}>{m.name[0]?.toUpperCase()}</div>}<span className="tile-name">{!state.mic && <MicOff size={12}/>} {m.name}{own ? ' (você)' : ''}</span><div className="tile-status">{state.camera && <CameraIcon size={13}/>} {state.screen && <MonitorUp size={13}/>}</div>{!own && <details className="tile-volume"><summary><Volume2 size={13}/> Volume</summary>{volumeControl(m.id, 'voice', `Volume da voz de ${m.name}`)}</details>}</article>; })}</div>{members.length === 1 && <div className="waiting"><Link2 size={18}/><p>Um link, e a galera está aqui.</p><button onClick={copy}>{copied ? 'Convite copiado!' : 'Copiar convite para chamar amigos'} <ArrowUpRight size={13}/></button></div>}</div><div className="control-dock"><button className={mic ? 'control' : 'control off'} title={mic ? 'Desligar microfone' : 'Ligar microfone'} aria-label={mic ? 'Desligar microfone' : 'Ligar microfone'} aria-pressed={mic} onClick={toggleMic}>{mic ? <Mic size={20}/> : <MicOff size={20}/>}</button><button className={deaf ? 'control off' : 'control'} title={deaf ? 'Ativar áudio recebido' : 'Silenciar todo áudio recebido'} aria-label={deaf ? 'Ativar áudio recebido' : 'Silenciar todo áudio recebido'} aria-pressed={deaf} onClick={toggleDeaf}>{deaf ? <HeadphoneOff size={20}/> : <Headphones size={20}/>}</button><span className="dock-divider"/><button className={cameraOn ? 'control active' : 'control'} title={cameraOn ? 'Desligar webcam' : 'Ligar webcam'} aria-label={cameraOn ? 'Desligar webcam' : 'Ligar webcam'} aria-pressed={cameraOn} onClick={toggleCamera}>{cameraOn ? <CameraIcon size={20}/> : <VideoOff size={20}/>}</button><button className={sharing ? 'control active' : 'control'} title={sharing ? 'Parar compartilhamento' : 'Compartilhar tela'} aria-label={sharing ? 'Parar compartilhamento' : 'Compartilhar tela'} aria-pressed={sharing} onClick={toggleScreen}><MonitorUp size={20}/></button><span className="dock-divider"/><button className="control leave" title="Sair da sala" aria-label="Sair da sala" onClick={leave}><PhoneOff size={20}/></button></div><p className="call-hint">{deaf ? 'Áudio recebido silenciado · seus volumes individuais foram mantidos.' : 'Microfone, áudio, webcam e tela. Você decide como participar.'}</p></main><section className={'chat-panel ' + (chatOpen ? 'open' : '')}><div className="chat-heading"><button className={tab === 'chat' ? 'selected' : ''} onClick={() => setTab('chat')}><Hash size={17}/> geral</button><button className={tab === 'people' ? 'selected' : ''} onClick={() => setTab('people')} title="Participantes"><Users size={16}/>{members.length}</button><button className="close-chat" onClick={() => setChatOpen(false)} aria-label="Fechar chat"><X size={18}/></button></div>{tab === 'chat' ? <><div className="messages"><div className="chat-welcome"><span><Hash size={23}/></span><h3>O começo de uma boa conversa.</h3><p>Bem-vindo ao #geral.<br />Este histórico some quando a sala encerrar.</p></div>{messages.map(m => <div className="message" key={m.id}><span className="msg-avatar">{(m.name || members.find(p => p.id === m.sender)?.name || '?')[0]}</span><div><strong className={m.sender === session.id ? 'mine' : ''}>{m.name || members.find(p => p.id === m.sender)?.name || 'Participante'} <time>{new Date(m.created).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time></strong><p>{m.body}</p></div></div>)}<div ref={bottom}/></div><form onSubmit={send}><input aria-label="Mensagem" placeholder="Conversar em #geral" maxLength={2000} value={text} onChange={e => setText(e.target.value)}/><button aria-label="Enviar mensagem" disabled={!text.trim()}><Send size={17}/></button></form><small className="chat-note"><ShieldCheck size={11}/> Acesso à sala apenas por convite</small></> : <div className="member-list">{members.map(m => <div key={m.id}><p><span className="tiny-dot"/>{m.name}{m.id === session.id ? ' (você)' : ''}</p>{m.id !== session.id && volumeControl(m.id, 'voice', `Volume de ${m.name}`)}</div>)}</div>}</section></div></div>;
+    return !session ? <main className="landing"><div className="grid-bg"/><header className="landing-header"><a href="/" className="brand"><span className="brand-mark">Y</span> Servidor do Yoda</a><span className="live-note"><i /> sem cadastro</span></header>{ended ? <section className="end-card"><div className="end-icon"><PhoneOff size={32}/></div><h1>O papo fica.<br /><em>A sala, não.</em></h1><p>Você saiu da sala. Se era o último, o convite já encerrou.</p><button className="primary" onClick={() => { setEnded(false); setLobby(true); setError(''); }}>Criar uma nova sala <ArrowRight size={19}/></button></section> : <><section className="landing-hero"><div className="hero-badge"><Timer size={16}/> Salas que somem quando todos saem</div><h1>Servidor do Yoda.<br /><em>Abra, mande o link.</em></h1><p>Chat, voz, webcam e compartilhamento de tela num só lugar.<br />Seu grupo conectado. Sem cadastro, sem histórico depois.</p><button className="primary hero-cta" onClick={() => { setLobby(true); setError(''); }}>Entrar na sala <ArrowRight size={20}/></button><small>Uma nova sala é criada só para você.</small></section><section className="feature-grid">{[{ Icon: MessageSquare, title: 'Chat', description: 'Mensagens em tempo real' }, { Icon: Mic, title: 'Voz e câmera', description: 'Converse cara a cara com o grupo' }, { Icon: MonitorUp, title: 'Tela', description: 'Compartilhe sua tela e áudio' }, { Icon: Link2, title: 'Link', description: 'Quem tem o convite, entra' }].map(({ Icon, title, description }) => <article key={title}><Icon size={24}/><h3>{title}</h3><p>{description}</p></article>)}</section><footer><span>Feito para o agora.</span><span>Até 8 pessoas · volumes individuais · salas temporárias</span></footer></>}{lobby && <div className="modal-backdrop"><form className="lobby-card" onSubmit={e => { e.preventDefault(); void enter(); }}><span className="brand-mark">Y</span><p>Servidor do Yoda {invite ? '· convite para sala' : '· uma nova sala'}</p><h2>Como quer ser chamado?</h2><input autoFocus aria-label="Seu nome" placeholder="Seu nome ou nickname" maxLength={28} value={name} onChange={e => setName(e.target.value)}/><small>{invite ? 'Você vai entrar na sala deste convite.' : 'Ao entrar, você cria uma sala exclusiva para seu grupo.'}</small>{error && <div className="error" role="alert">{error}</div>}<button className="primary" disabled={busy || !name.trim()}>{busy ? 'Conectando…' : invite ? 'Entrar pelo convite' : 'Criar e entrar'}<ArrowRight size={18}/></button><button type="button" className="text-button" onClick={() => { setLobby(false); setInvite(''); setError(''); history.replaceState({}, '', '/'); }}>{invite ? 'Criar uma sala nova' : 'Cancelar'}</button></form></div>}</main> : <div className="room-app"><header className="room-header"><div className="room-brand"><span className="brand-mark">Y</span><div><strong>Servidor do Yoda <span>· #{session.room.slice(0, 8)}</span></strong><small><i /> ativa · encerra quando todos saírem</small></div></div><div className="header-actions"><button className="outline mobile-chat" onClick={() => setChatOpen(v => !v)} aria-label="Abrir chat"><MessageSquare size={17}/></button><button className="outline" onClick={copy}>{copied ? <Check size={15}/> : <Copy size={15}/>}<span>{copied ? 'Link copiado' : 'Copiar convite'}</span></button></div></header><div className="room-layout"><aside className="channels"><div className="channel-label">CANAIS</div><button className="channel selected" onClick={() => { setTab('chat'); setChatOpen(true); }}><Hash size={17}/> geral</button><div className="channel voice"><Volume2 size={17}/> voz <span className="tiny-dot"/></div><div className="channel-members">{members.map(m => <div className="channel-member" key={m.id}><button className={'member-name user-audio-name '+(speaking[m.id]?'is-speaking':'')} title={m.id === session.id ? 'Você' : 'Ajustar áudio de ' + m.name} onClick={event => openUserAudio(m.id, event)}><span className="small-avatar">{m.name[0]?.toUpperCase()}</span><span>{m.name}{m.id === session.id ? ' (você)' : ''}</span>{participantState(m.id).screen && <MonitorUp size={13}/>} {!participantState(m.id).mic && <MicOff size={13}/>}</button></div>)}</div><div className="channel-footer"><Users size={15}/>{members.length}/8 na sala<small>Seus volumes afetam só você.</small></div></aside><main className="call-stage">{error && <div className="error" role="alert"><span>{error}</span><button onClick={() => setError('')} aria-label="Fechar aviso"><X size={15}/></button></div>}<div className="stage-toolbar"><span><Volume2 size={15}/> Lounge de voz</span><span><Users size={14}/>{members.length} online</span></div><VoiceActivity id={session.id} stream={audio.current || undefined} context={mixer.current?.context} onActivity={onActivity} enabled={mic}/><div className="media-area">{sharing && screen.current && <div className="transmission"><div className="live-badge">AO VIVO · sua tela</div><Video stream={screen.current} muted label="Sua tela"/></div>}{Object.entries(remote).map(([id, media]) => <div key={id} className="remote-output"><VoiceActivity id={id} stream={media.voice} context={mixer.current?.context} onActivity={onActivity}/><GainAudio mixer={mixer.current} id={id + ':voice'} stream={media.voice} volume={volumes[id + ':voice'] ?? 100}/><GainAudio mixer={mixer.current} id={id + ':screen'} stream={media.screen} volume={volumes[id + ':screen'] ?? 100}/>{media.screen && <div className="transmission"><button className="live-badge user-audio-name" title="Ajustar voz e transmissão" onClick={event => openUserAudio(id, event)}>AO VIVO · {members.find(m => m.id === id)?.name || 'Participante'} <Volume2 size={11}/></button><Video stream={media.screen} muted label={'Tela de ' + (members.find(m => m.id === id)?.name || 'Participante')}/>{!media.screen.getAudioTracks().length && <small className="no-screen-audio">Esta transmissão está sem áudio compartilhado.</small>}</div>}</div>)}<div className={'participants-grid ' + (sharing || Object.values(remote).some(m => m.screen) ? 'compact' : '')}>{members.map((m, i) => { const own = m.id === session.id, camStream = own ? camera.current : remote[m.id]?.camera, state = participantState(m.id); return <article className={'participant-tile ' + (camStream ? 'has-camera ' : '') + (speaking[m.id] ? 'is-speaking' : '')} key={m.id}>{camStream ? <Video stream={camStream} muted mirror={own} label={'Webcam de ' + m.name}/> : <div className={'tile-avatar color' + i}>{m.name[0]?.toUpperCase()}</div>}<button className="tile-name user-audio-name" title={own ? 'Você' : 'Ajustar áudio de ' + m.name} onClick={event => openUserAudio(m.id, event)}>{speaking[m.id] && <span className="speaking-dot" aria-label="Falando"/>}{!state.mic && <MicOff size={12}/>} {m.name}{own ? ' (você)' : ''}</button><div className="tile-status">{state.camera && <CameraIcon size={13}/>} {state.screen && <MonitorUp size={13}/>}</div></article>; })}</div>{members.length === 1 && <div className="waiting"><Link2 size={18}/><p>Um link, e a galera está aqui.</p><button onClick={copy}>{copied ? 'Convite copiado!' : 'Copiar convite para chamar amigos'} <ArrowUpRight size={13}/></button></div>}</div><div className="control-dock"><button className={mic ? 'control' : 'control off'} title={mic ? 'Desligar microfone' : 'Ligar microfone'} aria-label={mic ? 'Desligar microfone' : 'Ligar microfone'} aria-pressed={mic} onClick={toggleMic}>{mic ? <Mic size={20}/> : <MicOff size={20}/>}</button><button className={deaf ? 'control off' : 'control'} title={deaf ? 'Ativar áudio recebido' : 'Silenciar todo áudio recebido'} aria-label={deaf ? 'Ativar áudio recebido' : 'Silenciar todo áudio recebido'} aria-pressed={deaf} onClick={toggleDeaf}>{deaf ? <HeadphoneOff size={20}/> : <Headphones size={20}/>}</button><span className="dock-divider"/><button className={cameraOn ? 'control active' : 'control'} title={cameraOn ? 'Desligar webcam' : 'Ligar webcam'} aria-label={cameraOn ? 'Desligar webcam' : 'Ligar webcam'} aria-pressed={cameraOn} onClick={toggleCamera}>{cameraOn ? <CameraIcon size={20}/> : <VideoOff size={20}/>}</button><button className={sharing ? 'control active' : 'control'} title={sharing ? 'Parar compartilhamento' : 'Compartilhar tela'} aria-label={sharing ? 'Parar compartilhamento' : 'Compartilhar tela'} aria-pressed={sharing} onClick={toggleScreen}><MonitorUp size={20}/></button><button className="control settings-trigger" title="Configurações de voz e câmera" aria-label="Configurações de voz e câmera" onClick={() => { setSettingsOpen(true); void refreshDevices(); }}><Settings2 size={20}/></button><span className="dock-divider"/><button className="control leave" title="Sair da sala" aria-label="Sair da sala" onClick={leave}><PhoneOff size={20}/></button></div><p className="call-hint">{deaf ? 'Áudio recebido silenciado · seus volumes individuais foram mantidos.' : 'Microfone, áudio, webcam e tela. Você decide como participar.'}</p></main><section className={'chat-panel ' + (chatOpen ? 'open' : '')}><div className="chat-heading"><button className={tab === 'chat' ? 'selected' : ''} onClick={() => setTab('chat')}><Hash size={17}/> geral</button><button className={tab === 'people' ? 'selected' : ''} onClick={() => setTab('people')} title="Participantes"><Users size={16}/>{members.length}</button><button className="close-chat" onClick={() => setChatOpen(false)} aria-label="Fechar chat"><X size={18}/></button></div>{tab === 'chat' ? <><div className="messages"><div className="chat-welcome"><span><Hash size={23}/></span><h3>O começo de uma boa conversa.</h3><p>Bem-vindo ao #geral.<br />Este histórico some quando a sala encerrar.</p></div>{messages.map(m => <div className="message" key={m.id}><span className="msg-avatar">{(m.name || members.find(p => p.id === m.sender)?.name || '?')[0]}</span><div><strong className={m.sender === session.id ? 'mine' : ''}><button className="chat-author user-audio-name" onClick={event => { if (members.some(member => member.id === m.sender)) openUserAudio(m.sender, event); }}>{m.name || members.find(p => p.id === m.sender)?.name || 'Participante'}</button> <time>{new Date(m.created).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time></strong><p>{m.body}</p></div></div>)}<div ref={bottom}/></div><form onSubmit={send}><input aria-label="Mensagem" placeholder="Conversar em #geral" maxLength={2000} value={text} onChange={e => setText(e.target.value)}/><button aria-label="Enviar mensagem" disabled={!text.trim()}><Send size={17}/></button></form><small className="chat-note"><ShieldCheck size={11}/> Acesso à sala apenas por convite</small></> : <div className="member-list">{members.map(m => <div key={m.id}><button className="member-list-name user-audio-name" onClick={event => openUserAudio(m.id, event)}><span className="tiny-dot"/>{m.name}{m.id === session.id ? ' (você)' : ''}</button></div>)}</div>}</section></div>{volumeMenu && members.some(member => member.id === volumeMenu.id) && <><div className="volume-menu-backdrop" onClick={() => setVolumeMenu(null)}/><section className="user-volume-menu" role="dialog" aria-label={'Áudio de ' + (members.find(member => member.id === volumeMenu.id)?.name || 'Participante')} style={{left:volumeMenu.x,top:volumeMenu.y}}><div className="user-volume-heading"><strong>{members.find(member => member.id === volumeMenu.id)?.name}</strong><button autoFocus aria-label="Fechar volumes" onClick={() => setVolumeMenu(null)}><X size={16}/></button></div><p>Estes ajustes afetam somente o que você ouve.</p>{volumeControl(volumeMenu.id,'voice','Voz do usuário')}{volumeControl(volumeMenu.id,'screen','Áudio da transmissão')}{!remote[volumeMenu.id]?.screen?.getAudioTracks().length && <small className="volume-menu-note">O ajuste da transmissão será usado quando ela enviar áudio.</small>}<button className="reset-volumes" onClick={() => {for(const kind of ['voice','screen']) {const key=volumeMenu.id+':'+kind;setVolumes(previous=>({...previous,[key]:100}));mixer.current?.setVolume(key,100);}}}>Restaurar para 100%</button></section></>}{settingsOpen && <MediaSettings noiseEnabled={noiseEnabled} noiseSupported={noiseSupported} onNoise={enabled => void changeNoise(enabled)} devices={devices} micId={selectedMic} outputId={selectedOutput} outputSupported={!!mixer.current?.supportsOutputSelection} mode={backgroundMode} stream={camera.current} cameraOn={cameraOn} busy={settingsBusy} speaking={!!speaking[session.id]} notice={settingsNotice} onInput={id => void changeInput(id)} onOutput={id => void changeOutput(id)} onBackground={mode => void changeBackground(mode)} onImage={file => void loadBackgroundImage(file)} onUnlock={() => void unlockDevices()} onRefresh={() => void refreshDevices()} onTest={() => { void mixer.current?.testOutput().catch(() => setSettingsNotice('Não foi possível testar o áudio.')); }} onCamera={() => void toggleCamera()} onClose={() => setSettingsOpen(false)}/>}</div>;
 }
 function Video({ stream, muted = false, label, mirror = false }: {
     stream: MediaStream;
@@ -272,4 +421,9 @@ function GainAudio({ mixer, id, stream, volume }: {
         return; mixer.attach(id, stream); const update = () => setBlocked(mixer.context.state !== 'running'); update(); mixer.context.addEventListener('statechange', update); return () => { mixer.detach(id); mixer.context.removeEventListener('statechange', update); }; }, [mixer, id, stream]);
     useEffect(() => { mixer?.setVolume(id, volume); }, [mixer, id, stream, volume]);
     return blocked && stream?.getAudioTracks().length ? <button className="enable-audio" onClick={() => void mixer?.resume()}><Volume2 size={14}/> Ativar áudio recebido</button> : null;
+}
+
+function VoiceActivity({ id, stream, context, onActivity, enabled = true }: { id: string; stream?: MediaStream; context?: AudioContext; onActivity(id: string, active: boolean): void; enabled?: boolean }) {
+    useEffect(() => { if (!stream || !context || !enabled) { onActivity(id, false); return; } return watchVoice(context, stream, active => onActivity(id, active)); }, [id, stream, context, onActivity, enabled]);
+    return null;
 }

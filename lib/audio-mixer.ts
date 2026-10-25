@@ -30,6 +30,22 @@ export class AudioMixer {
         input.gain.disconnect();
         this.inputs.delete(id);
     } }
+    get supportsOutputSelection() { return typeof (this.context as AudioContext & { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function'; }
+    async setOutputDevice(deviceId: string) {
+        const context = this.context as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+        if (context.setSinkId) await context.setSinkId(deviceId);
+        else if (deviceId) throw new Error('A troca de saída não é suportada neste navegador.');
+    }
+    async testOutput() {
+        await this.resume();
+        const tone = this.context.createOscillator(), volume = this.context.createGain();
+        tone.frequency.value = 440; volume.gain.value = 0;
+        volume.gain.linearRampToValueAtTime(0.03, this.context.currentTime + 0.02);
+        volume.gain.linearRampToValueAtTime(0, this.context.currentTime + 0.24);
+        tone.connect(volume); volume.connect(this.context.destination);
+        tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+        tone.start(); tone.stop(this.context.currentTime + 0.25);
+    }
     async resume() { await this.context.resume(); }
     close() { for (const id of this.inputs.keys())
         this.detach(id); void this.context.close(); }
