@@ -100,3 +100,20 @@ test('noise suppression restores constraints if the browser ignores the toggle',
   await assert.rejects(applyNoiseSuppression(track,false));
   assert.deepEqual(constraints,original);
 });
+
+const { acceptDescription } = await moduleOf('peer-signaling.ts');
+test('simultaneous offers: impolite peer ignores glare, polite peer accepts and flushes ICE', async () => {
+  const applied = [], ice = [];
+  const p = {making:true,answering:false,ignore:false,pending:[{candidate:'stale'},{candidate:'valid'}],pc:{signalingState:'have-local-offer',setRemoteDescription:async d=>{applied.push(d.type)},addIceCandidate:async c=>{if(c.candidate==='stale')throw Error('old offer');ice.push(c.candidate)}}};
+  assert.equal(await acceptDescription(p,{type:'offer',sdp:'offer'},false),false);
+  assert.deepEqual(applied,[]);
+  assert.equal(await acceptDescription(p,{type:'offer',sdp:'offer'},true),true);
+  assert.deepEqual(applied,['offer']); assert.deepEqual(ice,['valid']); assert.deepEqual(p.pending,[]); assert.equal(p.ignore,false);
+});
+test('answer-in-progress allows a subsequent offer and resets flag after errors', async () => {
+  const p={making:false,answering:true,ignore:false,pending:[],pc:{signalingState:'have-local-offer',setRemoteDescription:async()=>{},addIceCandidate:async()=>{}}};
+  assert.equal(await acceptDescription(p,{type:'offer'},false),true);
+  p.pc.setRemoteDescription=async()=>{throw Error('invalid SDP')};
+  await assert.rejects(acceptDescription(p,{type:'answer'},true));
+  assert.equal(p.answering,false);
+});

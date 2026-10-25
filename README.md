@@ -99,3 +99,7 @@ O indicador de fala usa a amplitude do áudio do microfone (local e recebido), c
 Para volumes, **clique no nome** na lateral, no cartão de vídeo, no chat ou no nome da transmissão: o mesmo menu contém **Voz do usuário** e **Áudio da transmissão**, de 0% a 200%, e restauração para 100%. Ajustes de transmissão feitos antes de ela enviar áudio são aplicados quando o áudio chega. Os volumes afetam exclusivamente o ouvinte que os alterou.
 
 A engrenagem também oferece redução de ruído do próprio microfone, ativada por padrão e salva no navegador. O controle usa `noiseSuppression` nativo, depende do suporte do navegador e preserva o estado mudo. Não afeta a transmissão; cancelamento de eco permanece habilitado. A qualidade depende do navegador e do dispositivo.
+
+## Recuperação de áudio
+
+O som pode ser liberado pelo botão “Ativar som da chamada” se o navegador suspender Web Audio. A ativação do microfone também tenta retomar a reprodução; voltar à aba atualiza esse estado. Faixas recebidas são reconectadas quando saem de `mute`/entram em `unmute`. A sinalização lida com ofertas simultâneas e candidatos ICE de ofertas antigas, e tenta reiniciar ICE após falha. Redes móveis ou corporativas que bloqueiam conexão direta ainda podem exigir TURN configurado nas variáveis existentes. A validação automatizada não substitui chamadas entre dispositivos reais.
