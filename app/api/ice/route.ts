@@ -1,13 +1,12 @@
-import { env } from 'cloudflare:workers';
-export async function GET(){
- const iceServers:any[]=[{urls:'stun:stun.l.google.com:19302'}];
- const config=env as any;
- if(config.TURN_URL && config.TURN_SECRET){
- const username=`${Math.floor(Date.now()/1000)+3600}:elo`;
- const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(config.TURN_SECRET),{name:'HMAC',hash:'SHA-1'},false,['sign']);
- const signed=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(username));
- const credential=btoa(String.fromCharCode(...new Uint8Array(signed)));
- iceServers.push({urls:config.TURN_URL.split(','),username,credential});
- }
- return Response.json({iceServers},{headers:{'Cache-Control':'no-store'}});
+import { createHmac } from 'node:crypto';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export async function GET() {
+  const iceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
+  if (process.env.TURN_URL && process.env.TURN_SECRET) {
+    const username = `${Math.floor(Date.now() / 1000) + 3600}:yoda`;
+    const credential = createHmac('sha1', process.env.TURN_SECRET).update(username).digest('base64');
+    iceServers.push({ urls: process.env.TURN_URL.split(',').map(url => url.trim()).filter(Boolean), username, credential });
+  }
+  return Response.json({ iceServers }, { headers: { 'Cache-Control': 'no-store' } });
 }
