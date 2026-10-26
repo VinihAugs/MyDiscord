@@ -1,6 +1,7 @@
 'use client';
 import { toggleElementFullscreen } from '../lib/fullscreen';
 import { acceptDescription } from '../lib/peer-signaling';
+import { VolumeSlider } from '../components/volume-slider';
 import { MediaSettings } from '../components/media-settings';
 import { WebcamEffects, type BackgroundMode } from '../lib/webcam-effects';
 import { watchVoice } from '../lib/voice-activity';
@@ -391,7 +392,7 @@ export default function Page() {
         const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setVolumeMenu(null); };
         document.addEventListener('keydown', close); return () => document.removeEventListener('keydown', close);
     }, [volumeMenu]);
-    function volumeControl(id: string, kind: 'voice' | 'screen', label: string) { const key = id + ':' + kind, value = volumes[key] ?? 100; return <label className="volume-control"><span>{kind === 'voice' ? <Mic size={17}/> : <MonitorUp size={17}/>} {label}<output>{value}%</output></span><input aria-label={label} style={{ '--volume-fill': `${value / 2}%` } as React.CSSProperties} type="range" min="0" max="200" step="5" value={value} onChange={e => { const n = Number(e.target.value); setVolumes(v => ({ ...v, [key]: n })); mixer.current?.setVolume(key, n); void mixer.current?.resume(); }}/><small className="volume-scale"><span>Mudo</span><span>100%</span><span>200%</span></small></label>; }
+    function volumeControl(id: string, kind: 'voice' | 'screen', label: string) { const key = id + ':' + kind, value = volumes[key] ?? 100; return <label className="volume-control"><span>{kind === 'voice' ? <Mic size={17}/> : <MonitorUp size={17}/>} {label}<output>{value}%</output></span><VolumeSlider label={label} value={value} onChange={n => { setVolumes(v => ({ ...v, [key]: n })); mixer.current?.setVolume(key, n); unlockAudio(); }}/><small className="volume-scale"><span>Mudo</span><span>100%</span><span>200%</span></small></label>; }
     async function send(e: React.FormEvent) { e.preventDefault(); if (!text.trim())
         return; try {
         await api({ action: 'send', kind: 'chat', body: text.trim() });
