@@ -117,3 +117,39 @@ test('answer-in-progress allows a subsequent offer and resets flag after errors'
   await assert.rejects(acceptDescription(p,{type:'answer'},true));
   assert.equal(p.answering,false);
 });
+
+const { MicrophoneGain } = await moduleOf('microphone-gain.ts');
+const { toggleElementFullscreen } = await moduleOf('fullscreen.ts');
+test('microphone gain changes outgoing audio only, preserves mute and releases both streams', () => {
+  const rawTrack={enabled:true,stop(){this.stopped=true}}, sentTrack={enabled:true,stop(){this.stopped=true}};
+  const raw={getAudioTracks:()=>[rawTrack],getTracks:()=>[rawTrack]}, sent={getAudioTracks:()=>[sentTrack],getTracks:()=>[sentTrack]};
+  const links=[]; const source={connect:n=>links.push(n),disconnect(){this.disconnected=true}};
+  const gain={gain:{value:1,setTargetAtTime(v){this.value=v}},connect:n=>links.push(n),disconnect(){this.disconnected=true}};
+  const destination={stream:sent}, context={currentTime:0,destination:{speaker:true},createMediaStreamSource:()=>source,createGain:()=>gain,createMediaStreamDestination:()=>destination};
+  const mic=new MicrophoneGain(context,raw,150);
+  assert.equal(mic.stream,sent);assert.equal(gain.gain.value,1.5);assert.deepEqual(links,[gain,destination]);assert.ok(!links.includes(context.destination));
+  mic.setEnabled(false);mic.setVolume(200);assert.equal(rawTrack.enabled,false);assert.equal(sentTrack.enabled,false);assert.equal(gain.gain.value,2);
+  mic.setVolume(-1);assert.equal(gain.gain.value,0);mic.setEnabled(true);assert.equal(sentTrack.enabled,true);
+  mic.close();assert.equal(rawTrack.stopped,true);assert.equal(sentTrack.stopped,true);assert.equal(source.disconnected,true);assert.equal(gain.disconnected,true);
+});
+test('headphone master volume multiplies per-user levels without overwriting them or mute', () => {
+  const old=globalThis.MediaStream;globalThis.MediaStream=class{constructor(tracks){this.tracks=tracks}getAudioTracks(){return this.tracks}};
+  try {
+    const gains=[]; const context={currentTime:0,destination:{},createMediaStreamSource:()=>({connect(){},disconnect(){}}),createGain:()=>{const node={gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}};gains.push(node);return node;}};
+    const mixer=new AudioMixer(context),stream={getAudioTracks:()=>[{}]};
+    mixer.attach('voice',stream,50);mixer.attach('screen',stream,150);
+    mixer.setMasterVolume(200);assert.deepEqual(gains.map(g=>g.gain.value),[1,3]);
+    mixer.setMuted(true);mixer.setMasterVolume(50);assert.deepEqual(gains.map(g=>g.gain.value),[0,0]);
+    mixer.setMuted(false);assert.deepEqual(gains.map(g=>g.gain.value),[.25,.75]);
+    mixer.attach('new',stream,100);assert.equal(gains[2].gain.value,.5);
+    mixer.setMasterVolume(0);assert.ok(gains.every(g=>g.gain.value===0));
+  } finally {globalThis.MediaStream=old;}
+});
+test('fullscreen button enters, exits on second click and can enter again after Escape', async () => {
+  let entered=0,exited=0;const owner={fullscreenElement:null,exitFullscreen:async()=>{exited++;owner.fullscreenElement=null}};
+  const element={requestFullscreen:async()=>{entered++;owner.fullscreenElement=element}};
+  await toggleElementFullscreen(element,owner);assert.equal(entered,1);
+  await toggleElementFullscreen(element,owner);assert.equal(exited,1);assert.equal(owner.fullscreenElement,null);
+  await toggleElementFullscreen(element,owner);owner.fullscreenElement=null;
+  await toggleElementFullscreen(element,owner);assert.equal(entered,3);
+});

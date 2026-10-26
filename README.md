@@ -103,3 +103,9 @@ A engrenagem também oferece redução de ruído do próprio microfone, ativada 
 ## Recuperação de áudio
 
 O som pode ser liberado pelo botão “Ativar som da chamada” se o navegador suspender Web Audio. A ativação do microfone também tenta retomar a reprodução; voltar à aba atualiza esse estado. Faixas recebidas são reconectadas quando saem de `mute`/entram em `unmute`. A sinalização lida com ofertas simultâneas e candidatos ICE de ofertas antigas, e tenta reiniciar ICE após falha. Redes móveis ou corporativas que bloqueiam conexão direta ainda podem exigir TURN configurado nas variáveis existentes. A validação automatizada não substitui chamadas entre dispositivos reais.
+
+## Ganho próprio e tela cheia
+
+Na engrenagem, **Ganho do meu microfone** ajusta de 0 a 200% a voz enviada aos participantes. O microfone passa por um GainNode e um MediaStreamDestination, sem conexão ao fone local. Trocar de microfone mantém o ganho e o estado mudo; redução de ruído continua aplicada à captura original. **Volume geral do meu fone** ajusta de 0 a 200% toda a reprodução recebida, preservando os níveis individuais (os ganhos se multiplicam). Os dois valores ficam salvos neste navegador. São controles do site, não do volume do sistema; amplificação pode causar distorção.
+
+O botão do vídeo alterna entrada/saída da tela cheia. O ícone e o rótulo acompanham `fullscreenchange`, inclusive ao sair com Escape.
