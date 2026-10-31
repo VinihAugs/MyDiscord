@@ -80,7 +80,7 @@ em { font-style: normal; color: var(--primary); }
 }
 .landing::before {
   content: '';
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 0;
   background: url('/maps/dust2-hero.jpg') center 32% / cover no-repeat;
@@ -89,7 +89,7 @@ em { font-style: normal; color: var(--primary); }
 }
 .landing::after {
   content: '';
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 1;
   background:
@@ -98,7 +98,7 @@ em { font-style: normal; color: var(--primary); }
 }
 
 .grid-bg {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 2;
   pointer-events: none;
@@ -582,6 +582,7 @@ footer {
 }
 .room-brand i { width: 5px; height: 5px; }
 
+.room-map-picker { position: relative; }
 .room-map-tag {
   display: inline-flex;
   align-items: center;
@@ -596,6 +597,38 @@ footer {
   white-space: nowrap;
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
 }
+.room-map-tag:hover { border-color: #e8a33c80; background: #e8a33c20; }
+.room-map-options {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(110px, 1fr));
+  gap: 7px;
+  width: 270px;
+  padding: 9px;
+  border: 1px solid #e8a33c4d;
+  border-radius: 14px;
+  background: #10151bf7;
+  box-shadow: 0 16px 38px #000a;
+}
+.room-map-option {
+  position: relative;
+  min-height: 58px;
+  overflow: hidden;
+  border: 1px solid #ffffff1c;
+  border-radius: 9px;
+  background: #161d25 center / cover no-repeat;
+  color: #f2f5f8;
+  font: 700 9px var(--font-display);
+  letter-spacing: .9px;
+  text-shadow: 0 1px 5px #000;
+}
+.room-map-option::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #05080bbd, #05080b35); }
+.room-map-option > span { position: relative; z-index: 1; }
+.room-map-option:hover, .room-map-option.selected { border-color: var(--primary); }
+.room-map-option.selected { box-shadow: inset 0 0 0 1px var(--primary); }
 
 .header-actions { display: flex; gap: 8px; }
 .outline {
@@ -1244,6 +1277,9 @@ footer {
   color: var(--primary);
   background: #e8a33c14;
 }
+.camera-map-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin: 10px 0 12px; }
+.camera-map-options button { min-height: 52px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: #161d25 center / cover no-repeat; color: #fff; font: 700 9px var(--font-display); letter-spacing: .6px; text-transform: uppercase; text-shadow: 0 1px 5px #000; box-shadow: inset 0 0 0 999px #05080b66; }
+.camera-map-options button.selected { border-color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary), inset 0 0 0 999px #05080b55; }
 .background-upload { display: block; font-size: 10px; color: var(--muted); margin-top: 16px; }
 .background-upload input {
   display: block;
@@ -1640,6 +1676,7 @@ footer {
   .settings-modal { padding: 19px; max-height: calc(100dvh - 24px); }
   .settings-heading h2 { font-size: 19px; }
   .background-options { grid-template-columns: repeat(2, 1fr); }
+  .camera-map-options { grid-template-columns: repeat(2, 1fr); }
   .control-dock { gap: 5px; padding: 6px; }
   .control { width: 35px; height: 39px; }
   .control.leave { width: 39px; }
