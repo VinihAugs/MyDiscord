@@ -1182,10 +1182,17 @@ footer {
 }
 .settings-modal::backdrop { background: #03070bdd; backdrop-filter: blur(7px); }
 .settings-heading {
+  position: sticky;
+  top: -25px;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 15px;
+  margin: -25px -25px 0;
+  padding: 25px 25px 14px;
+  border-bottom: 1px solid #ffffff12;
+  background: #10151b;
 }
 .settings-heading > span { display: flex; align-items: center; gap: 9px; }
 .settings-heading svg { color: var(--primary); }
@@ -1674,6 +1681,7 @@ footer {
   .video-wrap video { max-height: 45dvh; }
 
   .settings-modal { padding: 19px; max-height: calc(100dvh - 24px); }
+  .settings-heading { top: -19px; margin: -19px -19px 0; padding: 19px 19px 13px; }
   .settings-heading h2 { font-size: 19px; }
   .background-options { grid-template-columns: repeat(2, 1fr); }
   .camera-map-options { grid-template-columns: repeat(2, 1fr); }
