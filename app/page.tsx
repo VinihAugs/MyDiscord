@@ -114,8 +114,15 @@ export default function Page() {
         } catch { if (operation === settingGeneration.current) setSettingsNotice('O navegador não conseguiu aplicar a redução de ruído. A configuração anterior foi mantida.'); }
         finally { if (operation === settingGeneration.current) { settingLock.current = false; setSettingsBusy(false); } }
     }
-    function audioConstraints(id = inputDevice.current): MediaTrackConstraints { return { ...(id ? { deviceId: { exact: id } } : {}), echoCancellation: true, noiseSuppression: noisePreference.current, autoGainControl: true }; }
+    function audioConstraints(id = inputDevice.current): MediaTrackConstraints { return { ...(id ? { deviceId: { exact: id } } : {}), latency: { ideal: 0.01 }, echoCancellation: true, noiseSuppression: noisePreference.current, autoGainControl: true } as MediaTrackConstraints; }
     const connections = () => Object.values(pcs.current).map((peer: any) => peer.pc as RTCPeerConnection);
+    function prioritizeVoiceCodec(pc: RTCPeerConnection) {
+        const capabilities = RTCRtpReceiver.getCapabilities?.('audio');
+        const transceiver = pc.getTransceivers().find(item => item.sender.track?.kind === 'audio');
+        if (!capabilities || !transceiver?.setCodecPreferences) return;
+        const opus = capabilities.codecs.filter(codec => codec.mimeType.toLowerCase() === 'audio/opus');
+        if (opus.length) transceiver.setCodecPreferences([...opus, ...capabilities.codecs.filter(codec => codec.mimeType.toLowerCase() !== 'audio/opus')]);
+    }
     async function changeInput(id: string) {
         if (settingLock.current) return;
         const operation = ++settingGeneration.current; settingLock.current = true; setSettingsBusy(true); setSettingsNotice('');
@@ -213,7 +220,7 @@ export default function Page() {
         return;
     } setBusy(true); setError(''); try {
         if (!mixer.current)
-            mixer.current = new AudioMixer(new AudioContext());
+            mixer.current = new AudioMixer(new AudioContext({ latencyHint: 'interactive' }));
         mixer.current.setMasterVolume(headphoneLevel.current);
         unlockAudio();
         if (outputDevice.current) { try { await mixer.current.setOutputDevice(outputDevice.current); } catch { outputDevice.current = ''; setSelectedOutput(''); savePreference('yoda-output', ''); } }
@@ -247,6 +254,7 @@ export default function Page() {
         pcs.current[id] = p;
         for (const s of [audio.current, screen.current, camera.current])
             s?.getTracks().forEach(t => { const sender = pc.addTrack(t, s); if (s === camera.current) p.cameraSender = sender; });
+        prioritizeVoiceCodec(pc);
         pc.onicecandidate = e => { if (e.candidate)
             void signal(id, { candidate: e.candidate.toJSON() }); };
         pc.onnegotiationneeded = async () => { try {
