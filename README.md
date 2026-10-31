@@ -1,111 +1,203 @@
-# MyDiscord · Servidor do Yoda
+# YODA COMMS
 
-Chat, voz, webcam e compartilhamento de tela em salas temporárias. Preparado para **Next.js na Vercel + PostgreSQL**, sem dependência de Cloudflare Workers/D1.
+<div align="center">
 
-## Funcionalidades preservadas
+![Yoda Comms — comunicação tática inspirada em Counter-Strike](public/maps/dust2-hero.jpg)
 
-- Entrar pela home cria uma sala independente; abrir o convite entra na sala existente.
-- Até 8 participantes. O último a sair encerra a sala e invalida o convite.
-- Fechar a aba envia a saída; quedas abruptas expiram em 45 segundos sem heartbeat.
-- Chat entre dispositivos, voz, webcam e tela via WebRTC; câmera e tela simultâneas.
-- Volume local independente da voz de cada participante e de cada transmissão, de 0% a 200%.
-- Silenciar todo áudio recebido preserva os volumes individuais. Não altera os outros ouvintes.
-- Layout do Servidor do Yoda, chat responsivo, tela cheia e prévia de webcam espelhada.
+### Seu squad. Sua call. Sem cadastro.
 
-A API usa consultas a cada 1,5 segundo para presença/chat/sinalização. A mídia trafega por WebRTC; não é gravada nem passa pelas funções da Vercel. Transações e bloqueio da sala no PostgreSQL impedem conflitos entre entradas e saídas simultâneas.
+Uma plataforma de comunicação em tempo real que combina a experiência de salas do Discord com uma interface tática inspirada no universo de Counter-Strike.
 
-## Preparar a Vercel juntos
+[![Next.js](https://img.shields.io/badge/Next.js-16-090d12?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19-090d12?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-e8a33c?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![WebRTC](https://img.shields.io/badge/WebRTC-P2P-e8a33c?style=for-the-badge&logo=webrtc&logoColor=white)](https://webrtc.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Rooms-26384a?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
-O repositório está pronto; **nenhuma conta, banco ou publicação Vercel foi criada automaticamente**.
+**Chat · Voz · Webcam · Compartilhamento de tela · Salas temporárias**
 
-1. Na Vercel, importe `VinihAugs/MyDiscord`. Framework: **Next.js**. Root Directory: raiz. Node: **22.x**.
-2. Mantenha Install Command `npm ci` e Build Command `npm run build`. Não configure Output Directory manualmente.
-3. Conecte um banco PostgreSQL pela aba Storage/Marketplace. **Neon** é a opção sugerida. Uma região próxima à aplicação reduz a latência do polling.
-4. Configure `DATABASE_URL` com a URL de conexão (preferencialmente pooled). Se a integração fornecer apenas `POSTGRES_URL`, essa variável também é aceita. Preserve os parâmetros TLS da URL fornecida.
-5. Configure as tabelas uma vez antes de usar as salas. Temos duas opções:
-   - No SQL Editor do banco, execute o conteúdo de [`db/migrations/001_rooms.sql`](db/migrations/001_rooms.sql).
-   - Localmente, copie `.env.example` para `.env.local`, preencha a conexão e rode `npm ci` e `npm run db:migrate`.
-6. Faça deploy/redeploy depois de salvar as variáveis. O build não acessa o banco; se ele não estiver pronto, o site abre e a criação de salas mostra um aviso de configuração.
-7. Para amigos acessarem, confira a proteção de acesso do projeto/deployment na Vercel. O convite da sala é uma camada separada; login/preview protection da hospedagem pode bloquear visitantes.
-8. Teste com dois dispositivos: convite, chat, voz, câmera e tela; saia de ambos e confirme que o link antigo encerrou.
+</div>
 
-A versão já publicada em ChatGPT Sites continua independente e não foi alterada por esta adaptação.
+---
 
-## Variáveis
+## A proposta
 
-| Variável | Uso |
+O **Yoda Comms** nasceu como um “Discord para a partida”: você cria uma sala, envia o link para o squad e começa a call. Não há cadastro, instalação ou histórico permanente.
+
+A identidade visual transforma a sala em um lobby competitivo, com tons escuros, detalhes em âmbar, mapas clássicos e componentes inspirados em interfaces táticas — sem sacrificar acessibilidade ou as funcionalidades de comunicação.
+
+> A partida termina. A sala também.
+
+## Experiência temática
+
+| Lobby tático | Pool de mapas | Sala de comunicação |
+| --- | --- | --- |
+| Entrada rápida por nickname e convite | Dust II, Mirage, Inferno, Nuke, Anubis, Ancient e Cache | Canais, participantes, chat e controles de mídia em uma única tela |
+
+O mapa da sala é escolhido de forma determinística a partir do código do convite. Ele aparece como ambientação visual e não interfere na lógica ou na comunicação.
+
+## Recursos
+
+### Comunicação em tempo real
+
+- Chat temporário entre todos os dispositivos conectados.
+- Voz, webcam e compartilhamento de tela via WebRTC.
+- Webcam e transmissão de tela funcionando simultaneamente.
+- Tela cheia para vídeos e transmissões.
+- Indicador visual de quem está falando.
+
+### Controle individual de áudio
+
+- Volume separado para a voz e a transmissão de cada participante.
+- Ajustes entre `0%` e `200%`.
+- Volume geral do fone e ganho do próprio microfone.
+- Silenciamento local sem afetar os demais participantes.
+- Troca de microfone e saída de áudio durante a chamada.
+- Redução de ruído nativa quando suportada pelo navegador.
+
+### Webcam personalizada
+
+- Fundo original, desfocado, cor lisa ou imagem personalizada.
+- Segmentação executada localmente com MediaPipe.
+- Nenhuma imagem é enviada para serviços externos de análise.
+- O efeito aplicado é transmitido aos outros participantes, não apenas exibido na prévia.
+
+### Salas efêmeras
+
+- Até 8 participantes por sala.
+- Convites exclusivos por link.
+- Presença mantida por heartbeat.
+- Participantes desconectados expiram após 45 segundos.
+- A saída do último participante encerra a sala e invalida o convite.
+- Áudio e vídeo nunca são armazenados no banco.
+
+## Como funciona
+
+```text
+                       ┌──────────────────────┐
+                       │  Next.js / Vercel    │
+                       │  UI + APIs de sala   │
+                       └──────────┬───────────┘
+                                  │
+                         presença, chat e ICE
+                                  │
+                       ┌──────────▼───────────┐
+                       │      PostgreSQL      │
+                       │ dados temporários    │
+                       └──────────────────────┘
+
+       áudio, webcam e tela: WebRTC peer-to-peer entre navegadores
+```
+
+A API consulta presença, chat e sinalização em intervalos curtos. As mídias seguem diretamente entre os participantes por WebRTC e não passam pelo banco de dados.
+
+As operações de entrada, saída e encerramento usam transações e bloqueios no PostgreSQL para evitar conflitos entre participantes simultâneos.
+
+## Stack
+
+| Camada | Tecnologia |
 | --- | --- |
-| `DATABASE_URL` | Conexão PostgreSQL usada exclusivamente no servidor. Obrigatória (ou `POSTGRES_URL`). |
-| `DATABASE_URL_UNPOOLED` | Opcional: conexão direta para migrações. |
-| `TURN_URL` | Opcional: URLs TURN separadas por vírgula. |
-| `TURN_SECRET` | Opcional: segredo HMAC do TURN, compatível com coturn `use-auth-secret`. |
+| Interface | Next.js 16, React 19 e TypeScript |
+| Ícones | Lucide React |
+| Comunicação | WebRTC e Web Audio API |
+| Efeitos de webcam | MediaPipe Selfie Segmentation |
+| Persistência temporária | PostgreSQL |
+| Testes | Node Test Runner e PGlite |
+| Deploy | Vercel |
 
-Não use prefixo `NEXT_PUBLIC_` nessas variáveis. Não envie `.env.local` ao Git. Para preview e produção, bancos separados evitam misturar testes com uso real.
+## Executando localmente
 
-## Voz, webcam e transmissão
+### Pré-requisitos
 
-- STUN vem configurado. Redes restritivas podem exigir um serviço **TURN**. Não foi contratado/configurado um provedor TURN; ao escolhermos um, configuraremos `TURN_URL` e `TURN_SECRET` (modelo HMAC coturn). Serviços com outra forma de credenciais precisam de adaptação no endpoint ICE.
-- Webcam e microfone exigem permissão do navegador; tela/áudio exigem suporte do navegador e seleção da fonte/áudio no seletor de compartilhamento.
-- `0%` silencia, `100%` mantém o sinal e `200%` amplifica. Amplificação pode distorcer fontes que já chegam altas.
-- WebRTC em malha: cada participante envia mídia aos outros. O limite de 8 evita crescer indefinidamente; uso com muitos streams pode consumir banda/CPU.
-- Consultas ao banco e execução das funções contam para as cotas dos serviços, inclusive enquanto a sala permanece aberta. Não há pressuposto de uso ilimitado/gratuito.
+- Node.js `22.x`
+- PostgreSQL ou uma instância Neon
 
-## Desenvolvimento
+### Instalação
 
-Node.js 22.18 ou superior dentro da linha 22.x:
-
-```sh
+```bash
+git clone https://github.com/VinihAugs/MyDiscord.git
+cd MyDiscord
 npm ci
+```
+
+Copie as variáveis de exemplo:
+
+```bash
 cp .env.example .env.local
-# Preencha DATABASE_URL em .env.local.
+```
+
+Preencha `DATABASE_URL` e prepare o banco:
+
+```bash
 npm run db:migrate
 npm run dev
 ```
 
-O comando de migração usa transação, lock e checksums; migrações aplicadas são imutáveis. Ele não roda no build e não expõe um endpoint público para alterar o schema. `npm run db:migrate` pode ser repetido sem apagar salas.
+A aplicação ficará disponível em `http://localhost:3000`.
 
-```sh
+## Variáveis de ambiente
+
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `DATABASE_URL` | Sim¹ | Conexão PostgreSQL usada pelo servidor. |
+| `DATABASE_URL_UNPOOLED` | Não | Conexão direta preferida para migrações. |
+| `TURN_URL` | Não | URLs TURN separadas por vírgula para redes restritivas. |
+| `TURN_SECRET` | Não | Segredo HMAC compatível com coturn. |
+
+¹ `POSTGRES_URL` também é aceita como alternativa a `DATABASE_URL`.
+
+Não use o prefixo `NEXT_PUBLIC_` nessas variáveis e nunca envie `.env.local` ao Git.
+
+## Validação
+
+```bash
 npm run typecheck
 npm test
 npm run build
-npm start
 ```
 
-Os testes usam PostgreSQL embarcado via PGlite (sem conta externa). Cobrem salas independentes, convite, isolamento, chat/sinalização, autenticação por token, limite, heartbeat, encerramento, limpeza, separação de câmera/tela/voz e volumes locais. O teste do mixer usa nós simulados. Conectividade WebRTC e banco remoto precisam do teste final em dispositivos reais após a configuração.
+Os testes cobrem mixer de áudio, volumes individuais, troca de dispositivos, efeitos de webcam, sinalização WebRTC, salas independentes, autenticação por token, limite de participantes, heartbeat e encerramento.
 
-## Armazenamento e encerramento
+Chamadas WebRTC e conectividade TURN também devem ser validadas entre dispositivos e redes reais.
 
-O banco armazena apenas salas, presença, mensagens e sinalização temporária; não armazena áudio/vídeo. A saída do último membro apaga sala, membros e eventos na mesma transação. Uma sala abandonada fica inacessível após a expiração; a limpeza física ocorre na próxima tentativa de acesso ao convite ou na criação de outra sala. Não há cron de limpeza configurado. Backups/logs do provedor têm política própria de retenção.
+## Deploy na Vercel
 
-## Estrutura
+1. Importe `VinihAugs/MyDiscord` na Vercel.
+2. Use a raiz do repositório e mantenha o framework **Next.js**.
+3. Configure Node.js `22.x`, instalação com `npm ci` e build com `npm run build`.
+4. Conecte um PostgreSQL — Neon é uma opção recomendada.
+5. Cadastre `DATABASE_URL` nas variáveis do projeto.
+6. Execute `npm run db:migrate` uma vez para preparar o schema.
+7. Faça o deploy e teste convite, chat, voz, câmera e tela em dois dispositivos.
 
-- `app/`: interface e endpoints Next.js.
-- `lib/room-service.ts`: regras transacionais das salas.
-- `lib/database.ts`: pool PostgreSQL compatível com Vercel Functions.
-- `lib/audio-mixer.ts` e `lib/media-routing.ts`: áudio e separação das mídias.
-- `db/migrations/`: schema PostgreSQL versionado.
-- `tests/`: testes de comportamento.
+Em redes corporativas, móveis ou com NAT restritivo, configure um servidor TURN por meio de `TURN_URL` e `TURN_SECRET`.
 
-## Dispositivos, fundos e indicador de fala
+## Estrutura do projeto
 
-Na sala, abra a **engrenagem** para selecionar microfone e fone/saída de áudio. A troca de microfone durante a chamada preserva o estado mudo; a troca de saída mantém os volumes individuais. A seleção de saída depende de `AudioContext.setSinkId`; quando o navegador não oferece essa API, o painel informa que a saída deve ser escolhida no sistema. A permissão de microfone pode ser necessária para revelar nomes e saídas. Há atualização da lista ao conectar/desconectar dispositivos e teste de saída com um tom curto.
+```text
+app/                    interface, estilos e endpoints Next.js
+components/             controles de mídia reutilizáveis
+lib/                    WebRTC, áudio, dispositivos e regras de sala
+db/migrations/          schema PostgreSQL versionado
+public/maps/            identidade visual e artes dos mapas
+public/segmentation/    runtime e modelos locais do MediaPipe
+tests/                  testes de comportamento
+```
 
-A webcam oferece **Original, Desfocado, Cor lisa e Minha imagem** (PNG/JPEG/WebP até 8 MB). A segmentação usa MediaPipe localmente. Runtime WASM e modelos são copiados da dependência fixada para o próprio domínio durante `prebuild`/`predev`; não é necessária chave de IA ou um serviço remoto de imagens. O vídeo composto, e não apenas a prévia, é enviado para os participantes. Ao carregar o efeito, a saída original é pausada; uma falha não reativa silenciosamente o fundo real. Original mostra o ambiente real. Os efeitos exigem WebGL, canvas.captureStream e recursos do dispositivo; podem reduzir o FPS em aparelhos mais fracos.
+## Privacidade e limites
 
-Os IDs de dispositivos e o modo de fundo ficam no navegador. Imagens de fundo ficam apenas na memória da aba; após recarregar, um fundo personalizado é substituído por cor lisa até você escolher outra imagem. Nenhuma imagem personalizada ou amostra do microfone é enviada a um serviço de análise.
+- O banco guarda somente salas, presença, mensagens e sinalização temporária.
+- Áudio, webcam e tela não são gravados nem persistidos.
+- Imagens usadas como fundo permanecem apenas na memória da aba.
+- O WebRTC opera em malha; o limite de 8 pessoas controla o consumo de banda e CPU.
+- Backups e logs do provedor de banco seguem a política de retenção do próprio serviço.
 
-O indicador de fala usa a amplitude do áudio do microfone (local e recebido), com limiar, ataque e liberação para evitar piscar entre sílabas. Ele não mede o som da transmissão nem depende dos volumes ajustados para ouvir. Não é reconhecimento de voz: ruído forte também pode acendê-lo. O pulso visual respeita a preferência de movimento reduzido.
+---
 
-Para volumes, **clique no nome** na lateral, no cartão de vídeo, no chat ou no nome da transmissão: o mesmo menu contém **Voz do usuário** e **Áudio da transmissão**, de 0% a 200%, e restauração para 100%. Ajustes de transmissão feitos antes de ela enviar áudio são aplicados quando o áudio chega. Os volumes afetam exclusivamente o ouvinte que os alterou.
+<div align="center">
 
-A engrenagem também oferece redução de ruído do próprio microfone, ativada por padrão e salva no navegador. O controle usa `noiseSuppression` nativo, depende do suporte do navegador e preserva o estado mudo. Não afeta a transmissão; cancelamento de eco permanece habilitado. A qualidade depende do navegador e do dispositivo.
+### READY. CONNECT. PLAY.
 
-## Recuperação de áudio
+Feito para squads que querem entrar na call tão rápido quanto entram no servidor.
 
-O som pode ser liberado pelo botão “Ativar som da chamada” se o navegador suspender Web Audio. A ativação do microfone também tenta retomar a reprodução; voltar à aba atualiza esse estado. Faixas recebidas são reconectadas quando saem de `mute`/entram em `unmute`. A sinalização lida com ofertas simultâneas e candidatos ICE de ofertas antigas, e tenta reiniciar ICE após falha. Redes móveis ou corporativas que bloqueiam conexão direta ainda podem exigir TURN configurado nas variáveis existentes. A validação automatizada não substitui chamadas entre dispositivos reais.
-
-## Ganho próprio e tela cheia
-
-Na engrenagem, **Ganho do meu microfone** ajusta de 0 a 200% a voz enviada aos participantes. O microfone passa por um GainNode e um MediaStreamDestination, sem conexão ao fone local. Trocar de microfone mantém o ganho e o estado mudo; redução de ruído continua aplicada à captura original. **Volume geral do meu fone** ajusta de 0 a 200% toda a reprodução recebida, preservando os níveis individuais (os ganhos se multiplicam). Os dois valores ficam salvos neste navegador. São controles do site, não do volume do sistema; amplificação pode causar distorção.
-
-O botão do vídeo alterna entrada/saída da tela cheia. O ícone e o rótulo acompanham `fullscreenchange`, inclusive ao sair com Escape.
+</div>
