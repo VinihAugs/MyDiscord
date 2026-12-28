@@ -4,6 +4,10 @@
 
 Salas temporárias por convite para chat, voz, webcam e compartilhamento de tela, com identidade visual inspirada em Counter-Strike. Cada participante escolhe um nickname; não existem contas de usuário.
 
+![Interface da sala capturada na aplicação local](docs/screenshots/room.png)
+
+Captura real da interface local, com participantes fictícios e banco isolado de teste. [Landing em tela móvel](docs/screenshots/landing-mobile.png).
+
 ## Funcionalidades implementadas
 
 - Até oito participantes por sala, com presença que expira após 45 segundos sem atividade.
@@ -88,6 +92,10 @@ npm audit
 ```
 
 Os testes cobrem isolamento de salas, tokens, expiração, capacidade, saída, payloads inválidos, destinatários da sinalização, limites de corpo HTTP, rate limiting SQL, roteamento de áudio, ganho, rollback de troca de dispositivo e negociação. Os testes unitários de mídia usam doubles. PGlite não comprova bloqueios com múltiplas conexões PostgreSQL. Consulte o [roteiro manual](docs/MANUAL-TESTS.md) e o [relatório de auditoria](docs/AUDIT.pt-BR.md) para resultados reais e limites.
+
+Para o smoke test opcional de navegador, instale `npx playwright install chromium`, inicie o build de produção com `npm start` em outro terminal e execute `npm run test:browser`. `TEST_BASE_URL` altera o endereço local e `BROWSER_CHANNEL=chrome` seleciona um Chrome instalado. O teste verifica proteções HTTP, chat/mídia entre dois clientes, encerramento e axe; as requisições de sala são interceptadas para PGlite e os dispositivos são sintéticos. Ele grava screenshots e `docs/browser-validation.json`. Não usa banco de produção nem TURN externo.
+
+O ESLint 9 está fixado para respeitar os peer ranges dos plugins atuais do Next.js. O npm informa fim de suporte dessa linha; atualizar a composição de lint sem peers incompatíveis permanece como dívida de ferramentas documentada.
 
 ## Deploy
 

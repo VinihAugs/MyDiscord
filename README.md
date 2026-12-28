@@ -4,6 +4,10 @@
 
 Temporary invitation-based rooms for text, voice, webcam and screen sharing. The interface uses a Counter-Strike-inspired visual theme. Participants choose a nickname; there are no user accounts.
 
+![Room interface captured from the local application](docs/screenshots/room.png)
+
+Actual local UI capture with fictitious participants and an isolated test database. [Mobile landing capture](docs/screenshots/landing-mobile.png).
+
 ## Implemented features
 
 - Up to eight participants per room, with a 45-second presence lease.
@@ -88,6 +92,10 @@ npm audit
 ```
 
 Tests cover room isolation, participant tokens, lease expiration, capacity, departure, malformed payloads, signal targeting, bounded request bodies, SQL rate limiting, audio routing, gain, device replacement rollback and negotiation helpers. Media unit tests use doubles, not physical devices. PGlite does not prove PostgreSQL multi-connection lock behavior. See [manual validation](docs/MANUAL-TESTS.md) and the [audit report](docs/AUDIT.pt-BR.md) for actual results and limits.
+
+For the optional browser smoke test, install a test browser with `npx playwright install chromium`, start the production build with `npm start` in another terminal, then run `npm run test:browser`. `TEST_BASE_URL` overrides localhost and `BROWSER_CHANNEL=chrome` selects an installed Chrome. The test checks HTTP guards, two-client chat/media, cleanup and axe results; room requests are intercepted into PGlite and capture devices are synthetic. It writes local screenshots and `docs/browser-validation.json`. It does not connect to the production database or exercise external TURN.
+
+ESLint 9 is pinned to satisfy the current Next.js plugin peer ranges. npm reports that this major is out of support; upgrading the lint stack without incompatible peers remains a documented tooling task.
 
 ## Deployment
 

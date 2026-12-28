@@ -25,5 +25,7 @@ MediaStream.prototype.getTracks=function(){return this.tracks};
 const voice={kind:'audio',readyState:'live'},screenAudio={kind:'audio',readyState:'live'},screenVideo={kind:'video',readyState:'live'},camera={kind:'video',readyState:'live'};
 const routed=routeRemoteMedia(new Map([['mic',new MediaStream([voice])],['display',new MediaStream([screenAudio,screenVideo])],['webcam',new MediaStream([camera])]]),'display','webcam');
 assert.deepEqual(routed.voice.getTracks(),[voice]);assert.deepEqual(routed.screen.getTracks(),[screenAudio,screenVideo]);assert.deepEqual(routed.camera.getTracks(),[camera]);
+const unchanged=routeRemoteMedia(new Map([['mic',new MediaStream([voice])],['display',new MediaStream([screenAudio,screenVideo])],['webcam',new MediaStream([camera])]]),'display','webcam',routed);
+assert.equal(unchanged.voice,routed.voice);assert.equal(unchanged.screen,routed.screen);assert.equal(unchanged.camera,routed.camera);
 assert.deepEqual(routeRemoteMedia(new Map([['ended',new MediaStream([{kind:'video',readyState:'ended'}])]]),null,null),{});
 console.log('PASS: simultaneous webcam, screen + audio and voice remain independent; ended tracks are excluded.');

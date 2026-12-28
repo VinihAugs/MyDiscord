@@ -1,9 +1,9 @@
-import { defineConfig, globalIgnores } from 'eslint/config';
-import next from 'eslint-config-next/core-web-vitals';
-import typescript from 'eslint-config-next/typescript';
+import { defineConfig, globalIgnores } from "eslint/config";
+import next from "eslint-config-next/core-web-vitals";
+import typescript from "eslint-config-next/typescript";
 
 export default defineConfig([
   ...next,
   ...typescript,
-  globalIgnores(['.next/**', 'public/segmentation/**', 'next-env.d.ts']),
+  globalIgnores([".next/**", "public/segmentation/**", "next-env.d.ts"]),
 ]);
