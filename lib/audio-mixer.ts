@@ -50,5 +50,5 @@ export class AudioMixer {
     }
     async resume() { await this.context.resume(); }
     close() { for (const id of this.inputs.keys())
-        this.detach(id); void this.context.close(); }
+        this.detach(id); if (this.context.state !== 'closed') void this.context.close().catch(() => {}); }
 }

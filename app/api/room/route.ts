@@ -1,5 +1,7 @@
 import { getPool, DatabaseSetupError } from '@/lib/database';
 import { handleRoom } from '@/lib/room-service';
+import { readInput, RequestError } from '@/lib/request-guards';
+import { consumeLimit, requestKey } from '@/lib/rate-limit';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -13,20 +15,24 @@ export async function POST(request: Request) {
       if (new URL(origin).host !== expectedHost) return json({ error: 'Origem inválida.' }, 403);
     } catch { return json({ error: 'Origem inválida.' }, 403); }
   }
-  const text = await request.text();
-  if (text.length > 70_000) return json({ error: 'Solicitação muito grande.' }, 413);
-  let input;
-  try { input = JSON.parse(text); } catch { return json({ error: 'JSON inválido.' }, 400); }
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return json({ error: 'Solicitação inválida.' }, 400);
   let client;
   try {
+    const input = await readInput(request);
     client = await getPool().connect();
     await client.query('BEGIN');
+    await client.query("SET LOCAL statement_timeout = '8s'");
+    const admission = input.action === 'create' || input.action === 'join';
+    if (!await consumeLimit(client, `${admission ? 'admission' : 'room'}:${requestKey(request)}`, admission ? 30 : 1200)) {
+      await client.query('COMMIT');
+      return Response.json({ error: 'Muitas solicitações. Aguarde um minuto.', code: 'RATE_LIMITED' }, { status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': '60' } });
+    }
+    if (input.action === 'create') await client.query('DELETE FROM yoda_rate_limits WHERE bucket<$1', [Math.floor(Date.now() / 60_000) - 60]);
     const response = await handleRoom(client, input);
     await client.query('COMMIT');
     return json(response.body, response.status);
   } catch (error) {
     if (client) await client.query('ROLLBACK').catch(() => {});
+    if (error instanceof RequestError) return json({ error: error.message }, error.status);
     if (error instanceof DatabaseSetupError) return json({ error: 'Configuração pendente: conecte o banco de dados do site.', code: 'DATABASE_NOT_CONFIGURED' }, 503);
     if ((error as { code?: string }).code === '42P01') return json({ error: 'Configuração pendente: inicialize as tabelas do banco de dados.', code: 'DATABASE_NOT_MIGRATED' }, 503);
     console.error('Room request failed:', (error as { code?: string }).code || 'database_error');

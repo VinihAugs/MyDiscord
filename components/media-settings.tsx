@@ -15,7 +15,7 @@ type Props = {
 };
 export function MediaSettings(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null), video = useRef<HTMLVideoElement>(null);
-  useEffect(() => { const previous = document.activeElement as HTMLElement | null; dialog.current?.showModal(); return () => { dialog.current?.close(); previous?.focus(); }; }, []);
+  useEffect(() => { const previous = document.activeElement as HTMLElement | null; const element = dialog.current; element?.showModal(); return () => { element?.close(); previous?.focus(); }; }, []);
   useEffect(() => { if (video.current) { video.current.srcObject = props.stream; if (props.stream) void video.current.play().catch(() => {}); } }, [props.stream, props.cameraOn]);
   const inputs = props.devices.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default');
   const outputs = props.devices.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');

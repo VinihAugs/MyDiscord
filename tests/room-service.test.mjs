@@ -100,3 +100,26 @@ test('schema can be initialized safely again', async () => {
   const a=await create();await db.exec(migration);
   assert.equal((await run({...a,action:'poll'})).status,200);
 });
+
+test('malformed signaling and state never enter the event log', async () => {
+  const a = await create(), b = await join(a.room);
+  for (const payload of [{}, {state:{mic:'yes',camera:false,screen:false}}, {description:{type:'rollback'}}, {candidate:{candidate:12}}, {unknown:true}]) {
+    assert.equal((await run({...a,action:'send',kind:'signal',target:b.id,body:JSON.stringify(payload)})).status,400);
+  }
+  assert.equal((await run({...a,action:'send',kind:'state',body:'{"mic":true}'})).status,400);
+  assert.equal((await run({...b,action:'poll'})).body.events.length,0);
+});
+
+test('departed peers cannot be resurrected by their retained signals', async () => {
+  const a = await create(), b = await join(a.room);
+  await run({...a,action:'send',kind:'signal',target:b.id,body:JSON.stringify({description:{type:'offer',sdp:'test'}})});
+  await run({...a,action:'send',kind:'chat',body:'Retained chat'});
+  await run({...a,action:'leave'});
+  const events = (await run({...b,action:'poll'})).body.events;
+  assert.deepEqual(events.map(event=>event.kind),['chat']);
+});
+
+test('signal targets cannot cross rooms or target the sender', async () => {
+  const a = await create(), b = await create();
+  for (const target of [a.id,b.id]) assert.equal((await run({...a,action:'send',kind:'signal',target,body:JSON.stringify({state:{mic:false,camera:false,screen:false}})})).status,400);
+});

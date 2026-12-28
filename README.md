@@ -1,118 +1,56 @@
-# YODA COMMS
+﻿# YODA COMMS
 
-<div align="center">
+[Português brasileiro](README.pt-BR.md) · [Production](https://mymy-ruddy.vercel.app)
 
-![Yoda Comms — comunicação tática inspirada em Counter-Strike](public/maps/dust2-hero.jpg)
+Temporary invitation-based rooms for text, voice, webcam and screen sharing. The interface uses a Counter-Strike-inspired visual theme. Participants choose a nickname; there are no user accounts.
 
-### Seu squad. Sua call. Sem cadastro.
+## Implemented features
 
-Uma plataforma de comunicação em tempo real que combina a experiência de salas do Discord com uma interface tática inspirada no universo de Counter-Strike.
+- Up to eight participants per room, with a 45-second presence lease.
+- Text chat, microphone audio, simultaneous webcam and screen sharing. Screen audio depends on the browser and selected capture source.
+- Separate local volume for each participant's voice and screen audio, master headphone volume, microphone gain and local mute.
+- Microphone replacement during a call; output selection and noise suppression when supported by the browser.
+- Speaking indicators, fullscreen video and locally processed webcam backgrounds: original, blur, map image or uploaded image.
+- MediaPipe runtime/models served from the application; background images are processed in the current tab.
 
-[![Next.js](https://img.shields.io/badge/Next.js-16-090d12?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19-090d12?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-e8a33c?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![WebRTC](https://img.shields.io/badge/WebRTC-P2P-e8a33c?style=for-the-badge&logo=webrtc&logoColor=white)](https://webrtc.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Rooms-26384a?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+## Architecture and decisions
 
-**Chat · Voz · Webcam · Compartilhamento de tela · Salas temporárias**
-
-</div>
-
----
-
-## A proposta
-
-O **Yoda Comms** nasceu como um “Discord para a partida”: você cria uma sala, envia o link para o squad e começa a call. Não há cadastro, instalação ou histórico permanente.
-
-A identidade visual transforma a sala em um lobby competitivo, com tons escuros, detalhes em âmbar, mapas clássicos e componentes inspirados em interfaces táticas — sem sacrificar acessibilidade ou as funcionalidades de comunicação.
-
-> A partida termina. A sala também.
-
-## Experiência temática
-
-| Lobby tático | Pool de mapas | Sala de comunicação |
-| --- | --- | --- |
-| Entrada rápida por nickname e convite | Dust II, Mirage, Inferno, Nuke, Anubis, Ancient e Cache | Canais, participantes, chat e controles de mídia em uma única tela |
-
-O mapa da sala é escolhido de forma determinística a partir do código do convite. Ele aparece como ambientação visual e não interfere na lógica ou na comunicação.
-
-## Recursos
-
-### Comunicação em tempo real
-
-- Chat temporário entre todos os dispositivos conectados.
-- Voz, webcam e compartilhamento de tela via WebRTC.
-- Webcam e transmissão de tela funcionando simultaneamente.
-- Tela cheia para vídeos e transmissões.
-- Indicador visual de quem está falando.
-
-### Controle individual de áudio
-
-- Volume separado para a voz e a transmissão de cada participante.
-- Ajustes entre `0%` e `200%`.
-- Volume geral do fone e ganho do próprio microfone.
-- Silenciamento local sem afetar os demais participantes.
-- Troca de microfone e saída de áudio durante a chamada.
-- Redução de ruído nativa quando suportada pelo navegador.
-
-### Webcam personalizada
-
-- Fundo original, desfocado, cor lisa ou imagem personalizada.
-- Segmentação executada localmente com MediaPipe.
-- Nenhuma imagem é enviada para serviços externos de análise.
-- O efeito aplicado é transmitido aos outros participantes, não apenas exibido na prévia.
-
-### Salas efêmeras
-
-- Até 8 participantes por sala.
-- Convites exclusivos por link.
-- Presença mantida por heartbeat.
-- Participantes desconectados expiram após 45 segundos.
-- A saída do último participante encerra a sala e invalida o convite.
-- Áudio e vídeo nunca são armazenados no banco.
-
-## Como funciona
-
-```text
-                       ┌──────────────────────┐
-                       │  Next.js / Vercel    │
-                       │  UI + APIs de sala   │
-                       └──────────┬───────────┘
-                                  │
-                         presença, chat e ICE
-                                  │
-                       ┌──────────▼───────────┐
-                       │      PostgreSQL      │
-                       │ dados temporários    │
-                       └──────────────────────┘
-
-       áudio, webcam e tela: WebRTC peer-to-peer entre navegadores
+```mermaid
+flowchart LR
+    A[Browser A] -->|HTTPS: room membership, chat, SDP, ICE| API[Next.js Route Handlers]
+    B[Browser B] -->|HTTPS polling every 1.5 seconds| API
+    API -->|Transactions and room row locks| DB[(PostgreSQL)]
+    A <-->|WebRTC audio and video| B
+    A <-.->|Optional relay| TURN[TURN server]
+    TURN <-.-> B
+    A -->|Authenticated ICE configuration| ICE[POST /api/ice]
 ```
 
-A API consulta presença, chat e sinalização em intervalos curtos. As mídias seguem diretamente entre os participantes por WebRTC e não passam pelo banco de dados.
+Next.js App Router hosts the UI and APIs. PostgreSQL stores rooms, participants, text and signaling events. Each room operation runs in a transaction with a row lock, so capacity checks and departure handling use a consistent membership view. SQL values are parameterized. Migrations use an advisory lock and checksums; applied migrations must not be edited.
 
-As operações de entrada, saída e encerramento usam transações e bloqueios no PostgreSQL para evitar conflitos entre participantes simultâneos.
+WebRTC uses a mesh: each participant connects to every other participant. Perfect negotiation handles competing offers, pending ICE candidates are queued, and failed or persistently disconnected connections request an ICE restart. Explicit stream identifiers distinguish camera, screen and voice. Web Audio graphs handle outgoing microphone gain and independent incoming audio levels. Media tracks and peer listeners are released when leaving.
 
-## Stack
+Polling is retained to work with the existing serverless deployment without adding a persistent signaling service. A healthy client makes approximately 40 poll requests per minute; eight clients make approximately 320, excluding sends. These are arithmetic estimates from the configured interval, not measured capacity. Poll requests do not overlap. The client displays the latest 500 chat messages; the room's full chat remains in the database until room deletion.
 
-| Camada | Tecnologia |
-| --- | --- |
-| Interface | Next.js 16, React 19 e TypeScript |
-| Ícones | Lucide React |
-| Comunicação | WebRTC e Web Audio API |
-| Efeitos de webcam | MediaPipe Selfie Segmentation |
-| Persistência temporária | PostgreSQL |
-| Testes | Node Test Runner e PGlite |
-| Deploy | Vercel |
+## Stack and structure
 
-## Executando localmente
+Node.js 22, Next.js 16, React 19, strict TypeScript, PostgreSQL (`pg`), WebRTC, Web Audio, MediaPipe Selfie Segmentation and Lucide. Exact resolved dependency versions are in `package-lock.json`.
 
-### Pré-requisitos
+```text
+app/                 page, styles, layout and HTTP endpoints
+components/          media controls and accessible modal
+lib/                 room rules, protocol, request guards and media utilities
+db/migrations/       additive PostgreSQL migrations
+scripts/             migrations and local MediaPipe asset copying
+tests/               Node test runner, media doubles and PGlite integration
+.github/workflows/   installation, typecheck, lint, tests and production build
+docs/                audit, asset inventory and manual validation
+public/maps/         existing map artwork; rights require confirmation
+```
 
-- Node.js `22.x`
-- PostgreSQL ou uma instância Neon
+## Local development
 
-### Instalação
+Use Node.js 22.18 or newer within the 22.x line (tests import erasable TypeScript directly) and a separate development PostgreSQL database.
 
 ```bash
 git clone https://github.com/VinihAugs/MyDiscord.git
@@ -120,84 +58,59 @@ cd MyDiscord
 npm ci
 ```
 
-Copie as variáveis de exemplo:
-
-```bash
-cp .env.example .env.local
-```
-
-Preencha `DATABASE_URL` e prepare o banco:
+Copy `.env.example` to `.env.local` (`Copy-Item .env.example .env.local` in PowerShell, or `cp .env.example .env.local` in a POSIX shell), configure the database, then run:
 
 ```bash
 npm run db:migrate
 npm run dev
 ```
 
-A aplicação ficará disponível em `http://localhost:3000`.
+Open `http://localhost:3000`. Camera, microphone and screen capture require a secure context: HTTPS in deployment, or localhost during development. Dev and build scripts copy the pinned MediaPipe assets into the ignored `public/segmentation/` directory.
 
-## Variáveis de ambiente
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Required PostgreSQL connection string; `POSTGRES_URL` is an alternative. Preserve the provider's TLS parameters. |
+| `DATABASE_URL_UNPOOLED` | Optional direct connection for migrations; otherwise uses the runtime connection. |
+| `TURN_URL` | Optional comma-separated `turn:` / `turns:` URLs. |
+| `TURN_SECRET` | Server-only coturn-compatible shared secret. Configure together with `TURN_URL`. |
 
-| Variável | Obrigatória | Descrição |
-| --- | --- | --- |
-| `DATABASE_URL` | Sim¹ | Conexão PostgreSQL usada pelo servidor. |
-| `DATABASE_URL_UNPOOLED` | Não | Conexão direta preferida para migrações. |
-| `TURN_URL` | Não | URLs TURN separadas por vírgula para redes restritivas. |
-| `TURN_SECRET` | Não | Segredo HMAC compatível com coturn. |
+Never prefix these values with `NEXT_PUBLIC_` or commit local environment files. No mandatory paid service is introduced; database and relay hosting still need provisioned infrastructure.
 
-¹ `POSTGRES_URL` também é aceita como alternativa a `DATABASE_URL`.
-
-Não use o prefixo `NEXT_PUBLIC_` nessas variáveis e nunca envie `.env.local` ao Git.
-
-## Validação
+## Validation
 
 ```bash
+npm ci
 npm run typecheck
+npm run lint
 npm test
 npm run build
+npm audit
 ```
 
-Os testes cobrem mixer de áudio, volumes individuais, troca de dispositivos, efeitos de webcam, sinalização WebRTC, salas independentes, autenticação por token, limite de participantes, heartbeat e encerramento.
+Tests cover room isolation, participant tokens, lease expiration, capacity, departure, malformed payloads, signal targeting, bounded request bodies, SQL rate limiting, audio routing, gain, device replacement rollback and negotiation helpers. Media unit tests use doubles, not physical devices. PGlite does not prove PostgreSQL multi-connection lock behavior. See [manual validation](docs/MANUAL-TESTS.md) and the [audit report](docs/AUDIT.pt-BR.md) for actual results and limits.
 
-Chamadas WebRTC e conectividade TURN também devem ser validadas entre dispositivos e redes reais.
+## Deployment
 
-## Deploy na Vercel
+Production is deployed automatically through the existing Vercel integration. The repository's `vercel.json` uses `npm ci` and `npm run build`; select Node.js 22 and configure server environment variables in Vercel. GitHub Actions validates pushes and pull requests independently; it does not itself deploy or enforce Vercel's deployment gating.
 
-1. Importe `VinihAugs/MyDiscord` na Vercel.
-2. Use a raiz do repositório e mantenha o framework **Next.js**.
-3. Configure Node.js `22.x`, instalação com `npm ci` e build com `npm run build`.
-4. Conecte um PostgreSQL — Neon é uma opção recomendada.
-5. Cadastre `DATABASE_URL` nas variáveis do projeto.
-6. Execute `npm run db:migrate` uma vez para preparar o schema.
-7. Faça o deploy e teste convite, chat, voz, câmera e tela em dois dispositivos.
+Before releasing these changes, apply migrations to the intended database using `npm run db:migrate`, including `002_rate_limits.sql`. Use a staging database first and take a backup according to your operating procedure. The application does not run migrations during build. No production migration or push was performed by this audit.
 
-Em redes corporativas, móveis ou com NAT restritivo, configure um servidor TURN por meio de `TURN_URL` e `TURN_SECRET`.
+A regular Node host can also use `npm run build` followed by `npm start`. Configure HTTPS and PostgreSQL connectivity. TURN is needed for clients that cannot connect directly; configure relay port ranges, allocation quotas and monitoring on the TURN server.
 
-## Estrutura do projeto
+## Security, privacy and retention
 
-```text
-app/                    interface, estilos e endpoints Next.js
-components/             controles de mídia reutilizáveis
-lib/                    WebRTC, áudio, dispositivos e regras de sala
-db/migrations/          schema PostgreSQL versionado
-public/maps/            identidade visual e artes dos mapas
-public/segmentation/    runtime e modelos locais do MediaPipe
-tests/                  testes de comportamento
-```
+- A room link is an invitation capability: anyone with it may join while space remains. There is no moderator, identity verification or revocation UI.
+- Participant tokens authorize polling, sending and leaving and remain in browser memory. The server returns participant names/IDs, not their tokens. A nickname and device preferences are stored locally.
+- `POST /api/ice` requires an active participant. TURN credentials last one hour and refresh every 45 minutes; the shared secret never goes to the browser. Previously issued credentials remain usable until expiry even after leaving.
+- JSON body reading is bounded to 70 KB for room requests and 1 KB for ICE. Signal/state payload shapes and same-room signal recipients are validated. React renders chat as text.
+- Shared database rate limits allow 30 create/join requests, 1,200 other room requests and 60 ICE requests per minute per source. On Vercel the platform-owned IP header determines the source; other hosts use a shared deployment bucket. Configure an ingress limiter for wider self-hosted use. These limits are not DDoS protection or a defense against distributed anonymous room creation.
+- Audio/video are not recorded by this application. WebRTC peers and relay operators can learn network metadata; other participants can record received media independently.
+- Chat and SDP/ICE are stored server-side. Non-chat events older than one minute are removed during polling. Rooms are deleted when the last participant explicitly leaves; abandoned rooms are physically cleaned on later room creation or access. Expiration does not guarantee immediate physical erasure while the application is idle. Provider backups/logs have their own retention.
 
-## Privacidade e limites
+## Known limits and next steps
 
-- O banco guarda somente salas, presença, mensagens e sinalização temporária.
-- Áudio, webcam e tela não são gravados nem persistidos.
-- Imagens usadas como fundo permanecem apenas na memória da aba.
-- O WebRTC opera em malha; o limite de 8 pessoas controla o consumo de banda e CPU.
-- Backups e logs do provedor de banco seguem a política de retenção do próprio serviço.
+A full eight-person mesh has 28 peer pairs and up to seven outgoing copies of each local source. The room limit is a product guardrail, not a tested performance guarantee. CPU, bandwidth, media effects and mobile thermal constraints need measurement. Background tabs may miss the presence lease; media permissions, output switching and screen audio vary across browsers. Long-lived room chat can grow in the database.
 
----
+Priorities: real PostgreSQL concurrency tests, cross-browser call automation, mobile/network testing, scheduled retention, telemetry without message/token contents, and measured polling/backoff improvements. Consider persistent signaling and an SFU only when measured usage warrants the operational cost. The page still owns substantial session orchestration; incremental extraction needs lifecycle tests first.
 
-<div align="center">
-
-### READY. CONNECT. PLAY.
-
-Feito para squads que querem entrar na call tão rápido quanto entram no servidor.
-
-</div>
+The interface is currently Portuguese. English and Japanese UI localization are future work, not implemented features. Existing map artwork and favicon have no verified provenance in this repository: see [asset inventory](docs/ASSETS.md). No license for the project's own source has been selected here.

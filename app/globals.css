@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    Servidor do Yoda — tema tático estilo CS2
    Apenas camadas visuais: todos os nomes de classe e ganchos de
    DOM usados pelo app continuam exatamente os mesmos.
@@ -274,7 +274,7 @@ h1 {
   opacity: .55;
 }
 .feature-grid svg { color: var(--primary); }
-.feature-grid h3 {
+.feature-grid h2 {
   margin: 18px 0 6px;
   font: 600 14px var(--font-display);
   letter-spacing: 1px;
@@ -1643,7 +1643,7 @@ footer {
   .feature-grid { grid-template-columns: repeat(2, 1fr); padding: 0 20px 32px; gap: 12px; }
   .feature-grid article { padding: 18px 16px; min-height: 150px; }
   .feature-grid p { font-size: 11px; }
-  .feature-grid h3 { font-size: 13px; }
+  .feature-grid h2 { font-size: 13px; }
   .map-pool { padding: 0 20px 40px; }
   .map-grid { grid-template-columns: 1fr; }
   .map-card { aspect-ratio: 16 / 7; }
@@ -1713,3 +1713,4 @@ footer {
   .hero-cta, .map-card img { transition: none; }
   .is-speaking .tile-avatar, .member-name.is-speaking .small-avatar { animation: none; }
 }
+
