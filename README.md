@@ -1,8 +1,8 @@
-﻿# YODA COMMS
+# YODA COMMS
 
 [Português brasileiro](README.pt-BR.md) · [Production](https://mymy-ruddy.vercel.app)
 
-Temporary invitation-based rooms for text, voice, webcam and screen sharing. The interface uses a Counter-Strike-inspired visual theme. Participants choose a nickname; there are no user accounts.
+Temporary invitation-based rooms for text, voice, webcam and screen sharing. [Midnight Violet](docs/redesign/README.md) uses an original waveform mark and a responsive call stage. Participants choose a nickname; there are no user accounts.
 
 ![Room interface captured from the local application](docs/screenshots/room.png)
 
@@ -121,4 +121,4 @@ A full eight-person mesh has 28 peer pairs and up to seven outgoing copies of ea
 
 Priorities: real PostgreSQL concurrency tests, cross-browser call automation, mobile/network testing, scheduled retention, telemetry without message/token contents, and measured polling/backoff improvements. Consider persistent signaling and an SFU only when measured usage warrants the operational cost. The page still owns substantial session orchestration; incremental extraction needs lifecycle tests first.
 
-The interface is currently Portuguese. English and Japanese UI localization are future work, not implemented features. Existing map artwork and favicon have no verified provenance in this repository: see [asset inventory](docs/ASSETS.md). No license for the project's own source has been selected here.
+Brazilian Portuguese is the default. English is available through the language switcher. Existing map artwork and the legacy favicon have no verified provenance in this repository: see [asset inventory](docs/ASSETS.md). No license for the project's own source has been selected here.

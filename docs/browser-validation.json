@@ -8,6 +8,8 @@
   "mediaConnected": true,
   "receivedAudio": true,
   "remoteVideo": true,
+  "responsiveSession": true,
+  "syntheticShare": true,
   "settingsAxe": [],
   "roomAxe": [],
   "closed": true,

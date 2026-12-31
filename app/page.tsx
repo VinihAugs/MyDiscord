@@ -1,9 +1,6 @@
 "use client";
 import { toggleElementFullscreen } from "../lib/fullscreen";
-import {
-  acceptDescription,
-  type NegotiationState,
-} from "../lib/peer-signaling";
+import { acceptDescription, type NegotiationState } from "../lib/peer-signaling";
 import {
   ApiError,
   errorMessage,
@@ -16,16 +13,16 @@ import {
 } from "../lib/protocol";
 import { useEffectEvent } from "react";
 import NextImage from "next/image";
+import { LanguageButton, useLocale } from "../components/locale";
+import { CallControls } from "../components/call-controls";
+import { Mark, Welcome } from "../components/welcome";
 import Link from "next/link";
 import { Modal } from "../components/modal";
 import { VolumeSlider } from "../components/volume-slider";
 import { MediaSettings } from "../components/media-settings";
 import { WebcamEffects, type BackgroundMode } from "../lib/webcam-effects";
 import { watchVoice } from "../lib/voice-activity";
-import {
-  applyNoiseSuppression,
-  replaceOutgoingStream,
-} from "../lib/media-devices";
+import { applyNoiseSuppression, replaceOutgoingStream } from "../lib/media-devices";
 import { routeRemoteMedia, type RemoteMedia } from "../lib/media-routing";
 import { MicrophoneGain } from "../lib/microphone-gain";
 import { AudioMixer } from "../lib/audio-mixer";
@@ -46,16 +43,12 @@ import {
   ChevronDown,
   Volume2,
   Video as CameraIcon,
-  VideoOff,
-  HeadphoneOff,
   PhoneOff,
   Hash,
-  Timer,
   ArrowRight,
   Check,
   Maximize2,
   Minimize2,
-  Settings2,
 } from "lucide-react";
 type Peer = NegotiationState & {
   streams: Map<string, MediaStream>;
@@ -80,6 +73,11 @@ function mapFor(code: string) {
   return MAPS[total % MAPS.length]!;
 }
 export default function Page() {
+  const { language, t, notice } = useLocale();
+  const [screenBusy, setScreenBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const chatClose = useRef<HTMLButtonElement>(null);
+  const chatButton = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState(""),
     [invite, setInvite] = useState(""),
     [session, setSession] = useState<Session | null>(null),
@@ -164,9 +162,7 @@ export default function Page() {
   const onActivity = useCallback(
     (id: string, value: boolean) =>
       setSpeaking((previous) =>
-        previous[id] === value || (!value && !(id in previous))
-          ? previous
-          : { ...previous, [id]: value },
+        previous[id] === value || (!value && !(id in previous)) ? previous : { ...previous, [id]: value },
       ),
     [],
   );
@@ -223,14 +219,11 @@ export default function Page() {
     const config: { iceServers: RTCIceServer[] } = await response.json();
     if (current.current?.id !== active.id) return;
     ice.current = config.iceServers;
-    for (const p of Object.values(pcs.current))
-      p.pc.setConfiguration({ iceServers: ice.current });
+    for (const p of Object.values(pcs.current)) p.pc.setConfiguration({ iceServers: ice.current });
   }
   const refreshSessionIce = useEffectEvent(() => {
     if (current.current)
-      void refreshIce(current.current).catch(() =>
-        setError("Não foi possível renovar a configuração TURN."),
-      );
+      void refreshIce(current.current).catch(() => setError("Não foi possível renovar a configuração TURN."));
   });
   useEffect(() => {
     if (!session) return;
@@ -281,16 +274,13 @@ export default function Page() {
       noisePreference.current = localStorage.getItem("yoda-noise") !== "false";
     } catch {}
     setNoiseEnabled(noisePreference.current);
-    setNoiseSupported(
-      !!navigator.mediaDevices?.getSupportedConstraints().noiseSuppression,
-    );
+    setNoiseSupported(!!navigator.mediaDevices?.getSupportedConstraints().noiseSuppression);
     refreshDeviceList();
     const changed = () => {
       refreshDeviceList();
     };
     navigator.mediaDevices?.addEventListener("devicechange", changed);
-    return () =>
-      navigator.mediaDevices?.removeEventListener("devicechange", changed);
+    return () => navigator.mediaDevices?.removeEventListener("devicechange", changed);
   }, []);
   function savePreference(key: string, value: string) {
     try {
@@ -326,9 +316,7 @@ export default function Page() {
         setSelectedOutput("");
         savePreference("yoda-output", "");
         await mixer.current?.setOutputDevice("");
-        setSettingsNotice(
-          "A saída escolhida foi desconectada. Usando a saída padrão do sistema.",
-        );
+        setSettingsNotice("A saída escolhida foi desconectada. Usando a saída padrão do sistema.");
       }
     } catch {
       setSettingsNotice("Não foi possível atualizar a lista de dispositivos.");
@@ -344,13 +332,9 @@ export default function Page() {
       if (!audio.current?.getAudioTracks().some((t) => t.readyState === "live"))
         temporary = await navigator.mediaDevices.getUserMedia({ audio: true });
       await refreshDevices();
-      setSettingsNotice(
-        "Lista atualizada. A permissão temporária não transmite áudio.",
-      );
+      setSettingsNotice("Lista atualizada. A permissão temporária não transmite áudio.");
     } catch {
-      setSettingsNotice(
-        "Permita o microfone no navegador para listar os dispositivos.",
-      );
+      setSettingsNotice("Permita o microfone no navegador para listar os dispositivos.");
     } finally {
       temporary?.getTracks().forEach((t) => t.stop());
       if (settingGeneration.current === operation) {
@@ -366,17 +350,13 @@ export default function Page() {
     setSettingsBusy(true);
     setSettingsNotice("");
     try {
-      const track = microphoneGain.current?.raw
-        .getAudioTracks()
-        .find((track) => track.readyState === "live");
+      const track = microphoneGain.current?.raw.getAudioTracks().find((track) => track.readyState === "live");
       if (track) await applyNoiseSuppression(track, enabled);
       if (operation !== settingGeneration.current) return;
       noisePreference.current = enabled;
       setNoiseEnabled(enabled);
       savePreference("yoda-noise", String(enabled));
-      setSettingsNotice(
-        enabled ? "Redução de ruído ativada." : "Redução de ruído desativada.",
-      );
+      setSettingsNotice(enabled ? "Redução de ruído ativada." : "Redução de ruído desativada.");
     } catch {
       if (operation === settingGeneration.current)
         setSettingsNotice(
@@ -398,25 +378,16 @@ export default function Page() {
       autoGainControl: true,
     } as MediaTrackConstraints;
   }
-  const connections = () =>
-    Object.values(pcs.current).map(
-      (peer: Peer) => peer.pc as RTCPeerConnection,
-    );
+  const connections = () => Object.values(pcs.current).map((peer: Peer) => peer.pc as RTCPeerConnection);
   function prioritizeVoiceCodec(pc: RTCPeerConnection) {
     const capabilities = RTCRtpReceiver.getCapabilities?.("audio");
-    const transceiver = pc
-      .getTransceivers()
-      .find((item) => item.sender.track?.kind === "audio");
+    const transceiver = pc.getTransceivers().find((item) => item.sender.track?.kind === "audio");
     if (!capabilities || !transceiver?.setCodecPreferences) return;
-    const opus = capabilities.codecs.filter(
-      (codec) => codec.mimeType.toLowerCase() === "audio/opus",
-    );
+    const opus = capabilities.codecs.filter((codec) => codec.mimeType.toLowerCase() === "audio/opus");
     if (opus.length)
       transceiver.setCodecPreferences([
         ...opus,
-        ...capabilities.codecs.filter(
-          (codec) => codec.mimeType.toLowerCase() !== "audio/opus",
-        ),
+        ...capabilities.codecs.filter((codec) => codec.mimeType.toLowerCase() !== "audio/opus"),
       ]);
   }
   async function changeInput(id: string) {
@@ -434,22 +405,13 @@ export default function Page() {
         raw = await navigator.mediaDevices.getUserMedia({
           audio: audioConstraints(id),
         });
-        if (
-          !activeSession ||
-          current.current?.id !== activeSession ||
-          !mixer.current
-        ) {
+        if (!activeSession || current.current?.id !== activeSession || !mixer.current) {
           raw.getTracks().forEach((t) => t.stop());
           return;
         }
         next = new MicrophoneGain(mixer.current.context, raw, micLevel.current);
         next.setEnabled(previous.getAudioTracks().some((t) => t.enabled));
-        await replaceOutgoingStream(
-          connections(),
-          previous,
-          next.stream,
-          "audio",
-        );
+        await replaceOutgoingStream(connections(), previous, next.stream, "audio");
         if (current.current?.id !== activeSession) {
           next.close();
           return;
@@ -470,15 +432,11 @@ export default function Page() {
       setSelectedMic(id);
       savePreference("yoda-input", id);
       await refreshDevices();
-      setSettingsNotice(
-        "Microfone selecionado. O estado ligado/desligado foi mantido.",
-      );
+      setSettingsNotice("Microfone selecionado. O estado ligado/desligado foi mantido.");
     } catch {
       if (next && microphoneGain.current !== next) next.close();
       else if (!next) raw?.getTracks().forEach((t) => t.stop());
-      setSettingsNotice(
-        "Não foi possível trocar o microfone. O anterior foi mantido.",
-      );
+      setSettingsNotice("Não foi possível trocar o microfone. O anterior foi mantido.");
     } finally {
       if (settingGeneration.current === operation) {
         settingLock.current = false;
@@ -496,9 +454,7 @@ export default function Page() {
       outputDevice.current = id;
       setSelectedOutput(id);
       savePreference("yoda-output", id);
-      setSettingsNotice(
-        "Saída de áudio atualizada; volumes individuais preservados.",
-      );
+      setSettingsNotice("Saída de áudio atualizada; volumes individuais preservados.");
     } catch {
       setSettingsNotice(
         "Não foi possível usar essa saída. Confira a permissão ou escolha a saída nas configurações do sistema.",
@@ -536,9 +492,7 @@ export default function Page() {
       if (raw && previous) {
         if (
           mode !== "none" &&
-          cameraEffects.current?.stream
-            .getVideoTracks()
-            .some((t) => t.readyState === "live")
+          cameraEffects.current?.stream.getVideoTracks().some((t) => t.readyState === "live")
         )
           cameraEffects.current.setBackground(mode, image);
         else {
@@ -550,20 +504,14 @@ export default function Page() {
             camera.current = null; // New peers must not receive raw frames while the effect loads.
             await Promise.all(
               (Object.values(pcs.current) as Peer[]).map(async (peer) => {
-                if (peer.cameraSender)
-                  await peer.cameraSender.replaceTrack(null);
+                if (peer.cameraSender) await peer.cameraSender.replaceTrack(null);
               }),
             );
             raw.getVideoTracks().forEach((t) => (t.enabled = true));
           }
           let next = raw;
           if (mode !== "none") {
-            created = await WebcamEffects.create(
-              raw,
-              mode,
-              image,
-              effectFailed,
-            );
+            created = await WebcamEffects.create(raw, mode, image, effectFailed);
             next = created.stream;
           }
           if (!activeSession || current.current?.id !== activeSession) {
@@ -618,10 +566,7 @@ export default function Page() {
           peer.cameraSender ||
           peer.pc
             .getSenders()
-            .find(
-              (sender: RTCRtpSender) =>
-                sender.track && previous.getTracks().includes(sender.track),
-            );
+            .find((sender: RTCRtpSender) => sender.track && previous.getTracks().includes(sender.track));
         if (sender) {
           const old = sender.track;
           await sender.replaceTrack(track);
@@ -652,10 +597,7 @@ export default function Page() {
   }
   async function loadBackgroundImage(file: File) {
     if (settingLock.current) return;
-    if (
-      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-      file.size > 8 * 1024 * 1024
-    ) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
       setSettingsNotice("Escolha PNG, JPEG ou WebP de até 8 MB.");
       return;
     }
@@ -685,8 +627,7 @@ export default function Page() {
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
-  const api = <T,>(body: Record<string, unknown>, s = current.current) =>
-    roomRequest<T>(body, s);
+  const api = <T,>(body: Record<string, unknown>, s = current.current) => roomRequest<T>(body, s);
   function closeLobby() {
     if (busy) return;
     setLobby(false);
@@ -705,10 +646,7 @@ export default function Page() {
     setBusy(true);
     setError("");
     try {
-      if (!mixer.current)
-        mixer.current = new AudioMixer(
-          new AudioContext({ latencyHint: "interactive" }),
-        );
+      if (!mixer.current) mixer.current = new AudioMixer(new AudioContext({ latencyHint: "interactive" }));
       mixer.current.setMasterVolume(headphoneLevel.current);
       unlockAudio();
       if (outputDevice.current) {
@@ -832,9 +770,7 @@ export default function Page() {
         });
       } catch {
         if (current.current && pc.signalingState !== "closed")
-          setError(
-            "Não foi possível negociar a chamada. Tente desligar e ligar o microfone.",
-          );
+          setError("Não foi possível negociar a chamada. Tente desligar e ligar o microfone.");
       } finally {
         p.making = false;
       }
@@ -882,14 +818,11 @@ export default function Page() {
       const reconnect = () => {
         if (current.current && pc.signalingState !== "closed") {
           pc.restartIce();
-          setError(
-            "Reconectando a mídia. Se persistir, esta rede pode precisar de TURN.",
-          );
+          setError("Reconectando a mídia. Se persistir, esta rede pode precisar de TURN.");
         }
       };
       if (pc.connectionState === "failed") reconnect();
-      else if (pc.connectionState === "disconnected")
-        disconnectedTimer = setTimeout(reconnect, 5000);
+      else if (pc.connectionState === "disconnected") disconnectedTimer = setTimeout(reconnect, 5000);
     };
     void signal(id, { state: localState() });
     return p;
@@ -911,14 +844,7 @@ export default function Page() {
       const state = data.state;
       if (state) setMediaStates((v) => ({ ...v, [id]: state }));
       if (data.description) {
-        if (
-          !current.current ||
-          !(await acceptDescription(
-            p,
-            data.description,
-            current.current.id > id,
-          ))
-        )
+        if (!current.current || !(await acceptDescription(p, data.description, current.current.id > id)))
           return;
         p.screenId = data.screenId || null;
         p.cameraId = data.cameraId || null;
@@ -938,15 +864,11 @@ export default function Page() {
       }
     } catch {
       if (!p.ignore && current.current && pc.signalingState !== "closed")
-        setError(
-          "Não foi possível conectar o áudio de um participante. Tente reativar o microfone.",
-        );
+        setError("Não foi possível conectar o áudio de um participante. Tente reativar o microfone.");
     }
   }
   const pollPeer = useEffectEvent((id: string) => peer(id));
-  const pollReceive = useEffectEvent((id: string, data: Signal) =>
-    receive(id, data),
-  );
+  const pollReceive = useEffectEvent((id: string, data: Signal) => receive(id, data));
   const pageExit = useEffectEvent(() => {
     const active = current.current;
     try {
@@ -979,9 +901,7 @@ export default function Page() {
         });
         if (stopped) return;
         setMembers((previous) =>
-          JSON.stringify(previous) === JSON.stringify(d.members)
-            ? previous
-            : d.members,
+          JSON.stringify(previous) === JSON.stringify(d.members) ? previous : d.members,
         );
         const ids = new Set(d.members.map((m: Member) => m.id));
         for (const id in pcs.current)
@@ -1023,10 +943,7 @@ export default function Page() {
       } catch (e: unknown) {
         if (stopped) return;
         setError(errorMessage(e));
-        if (
-          e instanceof ApiError &&
-          ["ROOM_CLOSED", "SESSION_EXPIRED"].includes(e.code || "")
-        ) {
+        if (e instanceof ApiError && ["ROOM_CLOSED", "SESSION_EXPIRED"].includes(e.code || "")) {
           current.current = null;
           setSession(null);
           setEnded(true);
@@ -1057,9 +974,7 @@ export default function Page() {
     try {
       const existing = audio.current;
       if (
-        microphoneGain.current?.raw
-          .getAudioTracks()
-          .some((t) => t.readyState === "live") &&
+        microphoneGain.current?.raw.getAudioTracks().some((t) => t.readyState === "live") &&
         existing?.getAudioTracks().some((t) => t.readyState === "live")
       ) {
         const enable = !existing.getAudioTracks().some((t) => t.enabled);
@@ -1072,21 +987,12 @@ export default function Page() {
       raw = await navigator.mediaDevices.getUserMedia({
         audio: audioConstraints(),
       });
-      if (
-        !activeSession ||
-        current.current?.id !== activeSession ||
-        !mixer.current
-      ) {
+      if (!activeSession || current.current?.id !== activeSession || !mixer.current) {
         raw.getTracks().forEach((t) => t.stop());
         return;
       }
       next = new MicrophoneGain(mixer.current.context, raw, micLevel.current);
-      await replaceOutgoingStream(
-        connections(),
-        existing,
-        next.stream,
-        "audio",
-      );
+      await replaceOutgoingStream(connections(), existing, next.stream, "audio");
       if (current.current?.id !== activeSession) {
         next.close();
         return;
@@ -1124,8 +1030,7 @@ export default function Page() {
     if (screen.current) {
       for (const p of Object.values(pcs.current) as Peer[])
         for (const sender of p.pc.getSenders())
-          if (sender.track && screen.current.getTracks().includes(sender.track))
-            p.pc.removeTrack(sender);
+          if (sender.track && screen.current.getTracks().includes(sender.track)) p.pc.removeTrack(sender);
       screen.current.getTracks().forEach((t) => t.stop());
       screen.current = null;
       setSharing(false);
@@ -1133,6 +1038,7 @@ export default function Page() {
       return;
     }
     screenPending.current = true;
+    setScreenBusy(true);
     try {
       const activeSession = current.current?.id;
       const s = await navigator.mediaDevices.getDisplayMedia({
@@ -1144,8 +1050,7 @@ export default function Page() {
         return;
       }
       screen.current = s;
-      for (const p of Object.values(pcs.current) as Peer[])
-        s.getTracks().forEach((t) => p.pc.addTrack(t, s));
+      for (const p of Object.values(pcs.current) as Peer[]) s.getTracks().forEach((t) => p.pc.addTrack(t, s));
       setSharing(true);
       void publishState();
       s.getVideoTracks()[0].onended = () => {
@@ -1155,13 +1060,12 @@ export default function Page() {
       setError("Compartilhamento cancelado ou indisponível neste navegador.");
     } finally {
       screenPending.current = false;
+      setScreenBusy(false);
     }
   }
   function localState() {
     return {
-      mic: !!audio.current
-        ?.getAudioTracks()
-        .some((t) => t.enabled && t.readyState === "live"),
+      mic: !!audio.current?.getAudioTracks().some((t) => t.enabled && t.readyState === "live"),
       camera: !!camera.current,
       screen: !!screen.current,
     };
@@ -1214,12 +1118,7 @@ export default function Page() {
       }
       rawCamera.current = raw;
       if (modeRef.current !== "none")
-        effect = await WebcamEffects.create(
-          raw,
-          modeRef.current,
-          backgroundImage.current,
-          effectFailed,
-        );
+        effect = await WebcamEffects.create(raw, modeRef.current, backgroundImage.current, effectFailed);
       if (current.current?.id !== activeSession) {
         effect?.close();
         raw.getTracks().forEach((t) => t.stop());
@@ -1282,8 +1181,7 @@ export default function Page() {
     return (
       <label className="volume-control">
         <span>
-          {kind === "voice" ? <Mic size={17} /> : <MonitorUp size={17} />}{" "}
-          {label}
+          {kind === "voice" ? <Mic size={17} /> : <MonitorUp size={17} />} {label}
           <output>{value}%</output>
         </span>
         <VolumeSlider
@@ -1296,7 +1194,7 @@ export default function Page() {
           }}
         />
         <small className="volume-scale">
-          <span>Mudo</span>
+          <span>{t("Mudo")}</span>
           <span>100%</span>
           <span>200%</span>
         </small>
@@ -1305,12 +1203,15 @@ export default function Page() {
   }
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!text.trim() || sending) return;
+    setSending(true);
     try {
       await api({ action: "send", kind: "chat", body: text.trim() });
       setText("");
     } catch (e: unknown) {
       setError(errorMessage(e));
+    } finally {
+      setSending(false);
     }
   }
   async function copy() {
@@ -1319,25 +1220,23 @@ export default function Page() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {
-      setError("Copie o endereço da barra do navegador.");
+      setError(t("Copie o endereço da barra do navegador."));
     }
   }
   const participantState = (id: string) =>
-    id === session?.id
-      ? localState()
-      : mediaStates[id] || { mic: false, camera: false, screen: false };
-  const activeRoomMap =
-    MAPS.find((map) => map.file === roomMapFile) || mapFor(session?.room || "");
+    id === session?.id ? localState() : mediaStates[id] || { mic: false, camera: false, screen: false };
+  const activeRoomMap = MAPS.find((map) => map.file === roomMapFile) || mapFor(session?.room || "");
   return !session ? (
     <main className="landing">
       <div className="grid-bg" />
       <header className="landing-header">
         <Link href="/" className="brand">
-          <span className="brand-mark">Y</span> Servidor do Yoda
+          <Mark /> YODA COMMS
         </Link>
         <span className="live-note">
-          <i /> sem cadastro
+          <i /> {t("Sem cadastro")}
         </span>
+        <LanguageButton />
       </header>
       {ended ? (
         <section className="end-card">
@@ -1345,11 +1244,11 @@ export default function Page() {
             <PhoneOff size={32} />
           </div>
           <h1>
-            O papo fica.
+            {t("O papo fica.")}
             <br />
-            <em>A sala, não.</em>
+            <em>{t("A sala, não.")}</em>
           </h1>
-          <p>Você saiu da sala. Se era o último, o convite já encerrou.</p>
+          <p>{t("Você saiu da sala. Se era o último, o convite já encerrou.")}</p>
           <button
             className="primary"
             onClick={() => {
@@ -1358,66 +1257,22 @@ export default function Page() {
               setError("");
             }}
           >
-            Criar uma nova sala <ArrowRight size={19} />
+            {t("Criar uma nova sala")} <ArrowRight size={19} />
           </button>
         </section>
       ) : (
         <>
-          <section className="landing-hero">
-            <div className="hero-badge">
-              <Timer size={16} /> Salas que somem quando todos saem
-            </div>
-            <h1>
-              Servidor do Yoda.
-              <br />
-              <em>Abra, mande o link.</em>
-            </h1>
-            <p>
-              Chat, voz, webcam e compartilhamento de tela num só lugar.
-              <br />
-              Seu grupo conectado. Sem cadastro, sem histórico depois.
-            </p>
-            <button
-              className="primary hero-cta"
-              onClick={() => {
-                setLobby(true);
-                setError("");
-              }}
-            >
-              Entrar na sala <ArrowRight size={20} />
-            </button>
-            <small>Uma nova sala é criada só para você.</small>
-          </section>
-          <section className="feature-grid">
-            {[
-              {
-                Icon: MessageSquare,
-                title: "Chat",
-                description: "Mensagens em tempo real",
-              },
-              {
-                Icon: Mic,
-                title: "Voz e câmera",
-                description: "Converse cara a cara com o grupo",
-              },
-              {
-                Icon: MonitorUp,
-                title: "Tela",
-                description: "Compartilhe sua tela e áudio",
-              },
-              {
-                Icon: Link2,
-                title: "Link",
-                description: "Quem tem o convite, entra",
-              },
-            ].map(({ Icon, title, description }) => (
-              <article key={title}>
-                <Icon size={24} />
-                <h2>{title}</h2>
-                <p>{description}</p>
-              </article>
-            ))}
-          </section>
+          <Welcome
+            onInvite={(room) => {
+              setInvite(room);
+              setLobby(true);
+              setError("");
+            }}
+            onCreate={() => {
+              setLobby(true);
+              setError("");
+            }}
+          />
           <section className="map-pool">
             <div className="map-pool-head">
               <button
@@ -1427,7 +1282,7 @@ export default function Page() {
                 aria-controls="active-maps"
                 onClick={() => setMapsOpen((open) => !open)}
               >
-                <span>Mapas ativos</span>
+                <span>{t("Mapas ativos")}</span>
                 <i />
                 <ChevronDown size={16} aria-hidden="true" />
               </button>
@@ -1449,17 +1304,13 @@ export default function Page() {
             </div>
           </section>
           <footer>
-            <span>Feito para o agora.</span>
-            <span>Até 8 pessoas · volumes individuais · salas temporárias</span>
+            <span>{t("Feito para o agora.")}</span>
+            <span>{t("Até 8 pessoas · volumes individuais · salas temporárias")}</span>
           </footer>
         </>
       )}
       {lobby && (
-        <Modal
-          className="modal-backdrop"
-          label="Entrar na sala"
-          onClose={closeLobby}
-        >
+        <Modal className="modal-backdrop" label={t("Entrar na sala")} onClose={closeLobby}>
           <form
             className="lobby-card"
             onSubmit={(e) => {
@@ -1467,59 +1318,40 @@ export default function Page() {
               void enter();
             }}
           >
-            <button
-              type="button"
-              className="lobby-close"
-              aria-label="Fechar"
-              onClick={closeLobby}
-            >
+            <button type="button" className="lobby-close" aria-label={t("Fechar")} onClick={closeLobby}>
               <X size={18} />
             </button>
-            <span className="brand-mark">Y</span>
-            <p>
-              Servidor do Yoda{" "}
-              {invite ? "· convite para sala" : "· uma nova sala"}
-            </p>
-            <h2>Como quer ser chamado?</h2>
+            <Mark />
+            <p>YODA COMMS {invite ? t("· convite para sala") : t("· uma nova sala")}</p>
+            <h2>{t("Como quer ser chamado?")}</h2>
             <input
               autoFocus
-              aria-label="Seu nome"
-              placeholder="Seu nome ou nickname"
+              aria-label={t("Seu nome")}
+              placeholder={t("Seu nome ou nickname")}
               maxLength={28}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
             <small>
               {invite
-                ? "Você vai entrar na sala deste convite."
-                : "Ao entrar, você cria uma sala exclusiva para seu grupo."}
+                ? t("Você vai entrar na sala deste convite.")
+                : t("Ao entrar, você cria uma sala exclusiva para seu grupo.")}
             </small>
             {error && (
               <div className="error" role="alert">
-                {error}
+                {notice(error)}
               </div>
             )}
             <button className="primary" disabled={busy || !name.trim()}>
-              {busy
-                ? "Conectando…"
-                : invite
-                  ? "Entrar pelo convite"
-                  : "Criar e entrar"}
+              {busy ? t("Conectando…") : invite ? t("Entrar pelo convite") : t("Criar e entrar")}
               <ArrowRight size={18} />
             </button>
-            <div className="lobby-maps" aria-hidden="true">
-              {MAPS.slice(0, 4).map((m) => (
-                <NextImage
-                  key={m.name}
-                  src={"/maps/" + m.file + ".jpg"}
-                  alt=""
-                  width={640}
-                  height={512}
-                />
-              ))}
-            </div>
+            <small className="privacy">
+              <ShieldCheck size={16} />
+              {t("Microfone e câmera começam desligados.")}
+            </small>
             <button type="button" className="text-button" onClick={closeLobby}>
-              {invite ? "Criar uma sala nova" : "Cancelar"}
+              {invite ? t("Criar uma sala nova") : t("Cancelar")}
             </button>
           </form>
         </Modal>
@@ -1529,13 +1361,13 @@ export default function Page() {
     <div className="room-app">
       <header className="room-header">
         <div className="room-brand">
-          <span className="brand-mark">Y</span>
+          <Mark />
           <div>
             <strong>
-              Servidor do Yoda <span>· #{session.room.slice(0, 8)}</span>
+              YODA COMMS <span>· #{session.room.slice(0, 8)}</span>
             </strong>
             <small>
-              <i /> ativa · encerra quando todos saírem
+              <i /> {t("ativa · encerra quando todos saírem")}
             </small>
           </div>
           <div className="room-map-picker">
@@ -1545,7 +1377,7 @@ export default function Page() {
               aria-expanded={roomMapOpen}
               onClick={() => setRoomMapOpen((open) => !open)}
             >
-              Mapa · {activeRoomMap.name}
+              {t("Mapa ·")} {activeRoomMap.name}
               <ChevronDown size={13} />
             </button>
             {roomMapOpen && (
@@ -1554,10 +1386,7 @@ export default function Page() {
                   <button
                     type="button"
                     key={map.file}
-                    className={
-                      "room-map-option " +
-                      (activeRoomMap.file === map.file ? "selected" : "")
-                    }
+                    className={"room-map-option " + (activeRoomMap.file === map.file ? "selected" : "")}
                     onClick={() => {
                       setRoomMapFile(map.file);
                       setRoomMapOpen(false);
@@ -1572,22 +1401,32 @@ export default function Page() {
           </div>
         </div>
         <div className="header-actions">
+          <LanguageButton />
           <button
             className="outline mobile-chat"
-            onClick={() => setChatOpen((v) => !v)}
-            aria-label="Abrir chat"
+            ref={chatButton}
+            aria-expanded={chatOpen}
+            onClick={() => {
+              if (!chatOpen) requestAnimationFrame(() => chatClose.current?.focus());
+              setChatOpen((v) => !v);
+            }}
+            aria-label={t("Abrir chat")}
           >
             <MessageSquare size={17} />
           </button>
-          <button className="outline" onClick={copy}>
+          <button
+            className="outline"
+            aria-label={copied ? t("Link copiado") : t("Copiar convite")}
+            onClick={copy}
+          >
             {copied ? <Check size={15} /> : <Copy size={15} />}
-            <span>{copied ? "Link copiado" : "Copiar convite"}</span>
+            <span>{copied ? t("Link copiado") : t("Copiar convite")}</span>
           </button>
         </div>
       </header>
       <div className="room-layout">
         <aside className="channels">
-          <div className="channel-label">CANAIS</div>
+          <div className="channel-label">{t("CANAIS")}</div>
           <button
             className="channel selected"
             onClick={() => {
@@ -1595,30 +1434,23 @@ export default function Page() {
               setChatOpen(true);
             }}
           >
-            <Hash size={17} /> geral
+            <Hash size={17} /> {t("geral")}
           </button>
           <div className="channel voice">
-            <Volume2 size={17} /> voz <span className="tiny-dot" />
+            <Volume2 size={17} /> {t("voz")} <span className="tiny-dot" />
           </div>
           <div className="channel-members">
             {members.map((m) => (
               <div className="channel-member" key={m.id}>
                 <button
-                  className={
-                    "member-name user-audio-name " +
-                    (speaking[m.id] ? "is-speaking" : "")
-                  }
-                  title={
-                    m.id === session.id ? "Você" : "Ajustar áudio de " + m.name
-                  }
+                  className={"member-name user-audio-name " + (speaking[m.id] ? "is-speaking" : "")}
+                  title={m.id === session.id ? t("Você") : t("Ajustar áudio de ") + m.name}
                   onClick={(event) => openUserAudio(m.id, event)}
                 >
-                  <span className="small-avatar">
-                    {m.name[0]?.toUpperCase()}
-                  </span>
+                  <span className="small-avatar">{m.name[0]?.toUpperCase()}</span>
                   <span>
                     {m.name}
-                    {m.id === session.id ? " (você)" : ""}
+                    {m.id === session.id ? t(" (você)") : ""}
                   </span>
                   {participantState(m.id).screen && <MonitorUp size={13} />}{" "}
                   {!participantState(m.id).mic && <MicOff size={13} />}
@@ -1628,12 +1460,12 @@ export default function Page() {
           </div>
           <div className="channel-footer">
             <Users size={15} />
-            {members.length}/8 na sala
-            <small>Seus volumes afetam só você.</small>
+            {members.length}/8 {t("na sala")}
+            <small>{t("Seus volumes afetam só você.")}</small>
           </div>
         </aside>
         <main className="call-stage">
-          <h1 className="sr-only">Sala de comunicação</h1>
+          <h1 className="sr-only">{t("Sala de comunicação")}</h1>
           <div
             className="stage-map"
             aria-hidden="true"
@@ -1641,15 +1473,15 @@ export default function Page() {
           />
           {error && (
             <div className="error" role="alert">
-              <span>{error}</span>
-              <button onClick={() => setError("")} aria-label="Fechar aviso">
+              <span>{notice(error)}</span>
+              <button onClick={() => setError("")} aria-label={t("Fechar aviso")}>
                 <X size={15} />
               </button>
             </div>
           )}
           <div className="stage-toolbar">
             <span>
-              <Volume2 size={15} /> Lounge de voz
+              <Volume2 size={15} /> {t("Lounge de voz")}
             </span>
             <span>
               <Users size={14} />
@@ -1660,8 +1492,8 @@ export default function Page() {
             <button className="audio-unlock-banner" onClick={unlockAudio}>
               <Headphones size={18} />
               <span>
-                <strong>Ativar som da chamada</strong>
-                <small>Toque para liberar o áudio neste dispositivo.</small>
+                <strong>{t("Ativar som da chamada")}</strong>
+                <small>{t("Toque para liberar o áudio neste dispositivo.")}</small>
               </span>
               <Volume2 size={18} />
             </button>
@@ -1676,8 +1508,8 @@ export default function Page() {
           <div className="media-area">
             {sharing && screen.current && (
               <div className="transmission">
-                <div className="live-badge">AO VIVO · sua tela</div>
-                <Video stream={screen.current} muted label="Sua tela" />
+                <div className="live-badge">{t("AO VIVO · sua tela")}</div>
+                <Video stream={screen.current} muted label={t("Sua tela")} />
               </div>
             )}
             {Object.entries(remote).map(([id, media]) => (
@@ -1704,25 +1536,20 @@ export default function Page() {
                   <div className="transmission">
                     <button
                       className="live-badge user-audio-name"
-                      title="Ajustar voz e transmissão"
+                      title={t("Ajustar voz e transmissão")}
                       onClick={(event) => openUserAudio(id, event)}
                     >
-                      AO VIVO ·{" "}
-                      {members.find((m) => m.id === id)?.name || "Participante"}{" "}
+                      {t("AO VIVO ·")} {members.find((m) => m.id === id)?.name || t("Participante")}{" "}
                       <Volume2 size={11} />
                     </button>
                     <Video
                       stream={media.screen}
                       muted
-                      label={
-                        "Tela de " +
-                        (members.find((m) => m.id === id)?.name ||
-                          "Participante")
-                      }
+                      label={t("Tela de ") + (members.find((m) => m.id === id)?.name || t("Participante"))}
                     />
                     {!media.screen.getAudioTracks().length && (
                       <small className="no-screen-audio">
-                        Esta transmissão está sem áudio compartilhado.
+                        {t("Esta transmissão está sem áudio compartilhado.")}
                       </small>
                     )}
                   </div>
@@ -1732,9 +1559,7 @@ export default function Page() {
             <div
               className={
                 "participants-grid " +
-                (sharing || Object.values(remote).some((m) => m.screen)
-                  ? "compact"
-                  : "")
+                (sharing || Object.values(remote).some((m) => m.screen) ? "compact" : "")
               }
             >
               {members.map((m, i) => {
@@ -1751,31 +1576,21 @@ export default function Page() {
                     key={m.id}
                   >
                     {camStream ? (
-                      <Video
-                        stream={camStream}
-                        muted
-                        mirror={own}
-                        label={"Webcam de " + m.name}
-                      />
+                      <Video stream={camStream} muted mirror={own} label={t("Webcam de ") + m.name} />
                     ) : (
-                      <div className={"tile-avatar color" + i}>
-                        {m.name[0]?.toUpperCase()}
-                      </div>
+                      <div className={"tile-avatar color" + i}>{m.name[0]?.toUpperCase()}</div>
                     )}
                     <button
                       className="tile-name user-audio-name"
-                      title={own ? "Você" : "Ajustar áudio de " + m.name}
+                      title={own ? t("Você") : t("Ajustar áudio de ") + m.name}
                       onClick={(event) => openUserAudio(m.id, event)}
                     >
-                      {speaking[m.id] && (
-                        <span className="speaking-dot" aria-label="Falando" />
-                      )}
+                      {speaking[m.id] && <span className="speaking-dot" aria-label={t("Falando")} />}
                       {!state.mic && <MicOff size={12} />} {m.name}
-                      {own ? " (você)" : ""}
+                      {own ? t(" (você)") : ""}
                     </button>
                     <div className="tile-status">
-                      {state.camera && <CameraIcon size={13} />}{" "}
-                      {state.screen && <MonitorUp size={13} />}
+                      {state.camera && <CameraIcon size={13} />} {state.screen && <MonitorUp size={13} />}
                     </div>
                   </article>
                 );
@@ -1784,156 +1599,98 @@ export default function Page() {
             {members.length === 1 && (
               <div className="waiting">
                 <Link2 size={18} />
-                <p>Um link, e a galera está aqui.</p>
+                <p>{t("Um link, e a galera está aqui.")}</p>
                 <button onClick={copy}>
-                  {copied
-                    ? "Convite copiado!"
-                    : "Copiar convite para chamar amigos"}{" "}
+                  {copied ? t("Convite copiado!") : t("Copiar convite para chamar amigos")}{" "}
                   <ArrowUpRight size={13} />
                 </button>
               </div>
             )}
           </div>
-          <div className="control-dock">
-            <button
-              disabled={settingsBusy}
-              className={mic ? "control" : "control off"}
-              title={mic ? "Desligar microfone" : "Ligar microfone"}
-              aria-label={mic ? "Desligar microfone" : "Ligar microfone"}
-              aria-pressed={mic}
-              onClick={toggleMic}
-            >
-              {mic ? <Mic size={20} /> : <MicOff size={20} />}
-            </button>
-            <button
-              className={deaf ? "control off" : "control"}
-              title={
-                deaf ? "Ativar áudio recebido" : "Silenciar todo áudio recebido"
-              }
-              aria-label={
-                deaf ? "Ativar áudio recebido" : "Silenciar todo áudio recebido"
-              }
-              aria-pressed={deaf}
-              onClick={toggleDeaf}
-            >
-              {deaf ? <HeadphoneOff size={20} /> : <Headphones size={20} />}
-            </button>
-            <span className="dock-divider" />
-            <button
-              disabled={settingsBusy}
-              className={cameraOn ? "control active" : "control"}
-              title={cameraOn ? "Desligar webcam" : "Ligar webcam"}
-              aria-label={cameraOn ? "Desligar webcam" : "Ligar webcam"}
-              aria-pressed={cameraOn}
-              onClick={toggleCamera}
-            >
-              {cameraOn ? <CameraIcon size={20} /> : <VideoOff size={20} />}
-            </button>
-            <button
-              className={sharing ? "control active" : "control"}
-              title={sharing ? "Parar compartilhamento" : "Compartilhar tela"}
-              aria-label={
-                sharing ? "Parar compartilhamento" : "Compartilhar tela"
-              }
-              aria-pressed={sharing}
-              onClick={toggleScreen}
-            >
-              <MonitorUp size={20} />
-            </button>
-            <button
-              className="control settings-trigger"
-              title="Configurações de voz e câmera"
-              aria-label="Configurações de voz e câmera"
-              onClick={() => {
-                setSettingsOpen(true);
-                void refreshDevices();
-              }}
-            >
-              <Settings2 size={20} />
-            </button>
-            <span className="dock-divider" />
-            <button
-              className="control leave"
-              title="Sair da sala"
-              aria-label="Sair da sala"
-              onClick={leave}
-            >
-              <PhoneOff size={20} />
-            </button>
-          </div>
-          <p className="call-hint">
-            {deaf
-              ? "Áudio recebido silenciado · seus volumes individuais foram mantidos."
-              : "Microfone, áudio, webcam e tela. Você decide como participar."}
-          </p>
+          <CallControls
+            mic={mic}
+            deaf={deaf}
+            cameraOn={cameraOn}
+            sharing={sharing}
+            settingsBusy={settingsBusy}
+            screenBusy={screenBusy}
+            toggleMic={toggleMic}
+            toggleCamera={toggleCamera}
+            toggleDeaf={toggleDeaf}
+            toggleScreen={toggleScreen}
+            openSettings={() => {
+              setSettingsOpen(true);
+              void refreshDevices();
+            }}
+            leave={leave}
+          />
         </main>
         <section
-          aria-label="Chat e participantes"
+          aria-label={t("Chat e participantes")}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && chatButton.current?.offsetWidth) {
+              setChatOpen(false);
+              chatButton.current.focus();
+            }
+          }}
           className={"chat-panel " + (chatOpen ? "open" : "")}
         >
           <div className="chat-heading">
-            <button
-              className={tab === "chat" ? "selected" : ""}
-              onClick={() => setTab("chat")}
-            >
-              <Hash size={17} /> geral
+            <button className={tab === "chat" ? "selected" : ""} onClick={() => setTab("chat")}>
+              <Hash size={17} /> {t("geral")}
             </button>
             <button
               className={tab === "people" ? "selected" : ""}
               onClick={() => setTab("people")}
-              title="Participantes"
+              title={t("Participantes")}
             >
               <Users size={16} />
               {members.length}
             </button>
             <button
               className="close-chat"
-              onClick={() => setChatOpen(false)}
-              aria-label="Fechar chat"
+              ref={chatClose}
+              onClick={() => {
+                setChatOpen(false);
+                chatButton.current?.focus();
+              }}
+              aria-label={t("Fechar chat")}
             >
               <X size={18} />
             </button>
           </div>
           {tab === "chat" ? (
             <>
-              <div className="messages">
+              <div className="messages" role="log" aria-live="polite">
                 <div className="chat-welcome">
                   <span>
                     <Hash size={23} />
                   </span>
-                  <h2>O começo de uma boa conversa.</h2>
+                  <h2>{t("O começo de uma boa conversa.")}</h2>
                   <p>
-                    Bem-vindo ao #geral.
+                    {t("Bem-vindo ao #geral.")}
                     <br />
-                    Este histórico some quando a sala encerrar.
+                    {t("Este histórico some quando a sala encerrar.")}
                   </p>
                 </div>
                 {messages.map((m) => (
                   <div className="message" key={m.id}>
                     <span className="msg-avatar">
-                      {
-                        (m.name ||
-                          members.find((p) => p.id === m.sender)?.name ||
-                          "?")[0]
-                      }
+                      {(m.name || members.find((p) => p.id === m.sender)?.name || "?")[0]}
                     </span>
                     <div>
                       <strong className={m.sender === session.id ? "mine" : ""}>
                         <button
                           className="chat-author user-audio-name"
                           onClick={(event) => {
-                            if (
-                              members.some((member) => member.id === m.sender)
-                            )
+                            if (members.some((member) => member.id === m.sender))
                               openUserAudio(m.sender, event);
                           }}
                         >
-                          {m.name ||
-                            members.find((p) => p.id === m.sender)?.name ||
-                            "Participante"}
+                          {m.name || members.find((p) => p.id === m.sender)?.name || t("Participante")}
                         </button>{" "}
                         <time>
-                          {new Date(m.created).toLocaleTimeString("pt-BR", {
+                          {new Date(m.created).toLocaleTimeString(language, {
                             hour: "2-digit",
                             minute: "2-digit",
                           })}
@@ -1945,20 +1702,26 @@ export default function Page() {
                 ))}
                 <div ref={bottom} />
               </div>
+              {sending && <small role="status">{t("Enviando…")}</small>}
               <form onSubmit={send}>
                 <input
-                  aria-label="Mensagem"
-                  placeholder="Conversar em #geral"
+                  aria-label={t("Mensagem")}
+                  placeholder={t("Conversar em #geral")}
                   maxLength={2000}
                   value={text}
+                  readOnly={sending}
                   onChange={(e) => setText(e.target.value)}
                 />
-                <button aria-label="Enviar mensagem" disabled={!text.trim()}>
+                <button
+                  aria-label={t("Enviar mensagem")}
+                  aria-busy={sending}
+                  disabled={sending || !text.trim()}
+                >
                   <Send size={17} />
                 </button>
               </form>
               <small className="chat-note">
-                <ShieldCheck size={11} /> Acesso à sala apenas por convite
+                <ShieldCheck size={11} /> {t("Acesso à sala apenas por convite")}
               </small>
             </>
           ) : (
@@ -1971,7 +1734,7 @@ export default function Page() {
                   >
                     <span className="tiny-dot" />
                     {m.name}
-                    {m.id === session.id ? " (você)" : ""}
+                    {m.id === session.id ? t(" (você)") : ""}
                   </button>
                 </div>
               ))}
@@ -1981,43 +1744,31 @@ export default function Page() {
       </div>
       {volumeMenu && members.some((member) => member.id === volumeMenu.id) && (
         <>
-          <div
-            className="volume-menu-backdrop"
-            onClick={() => setVolumeMenu(null)}
-          />
+          <div className="volume-menu-backdrop" onClick={() => setVolumeMenu(null)} />
           <Modal
             className="user-volume-menu"
             onClose={() => setVolumeMenu(null)}
             label={
-              "Áudio de " +
-              (members.find((member) => member.id === volumeMenu.id)?.name ||
-                "Participante")
+              t("Áudio de ") +
+              (members.find((member) => member.id === volumeMenu.id)?.name || t("Participante"))
             }
             style={{ left: volumeMenu.x, top: volumeMenu.y }}
           >
             <div className="user-volume-heading">
               <span className="volume-profile-avatar">
-                {members
-                  .find((member) => member.id === volumeMenu.id)
-                  ?.name[0]?.toUpperCase()}
+                {members.find((member) => member.id === volumeMenu.id)?.name[0]?.toUpperCase()}
               </span>
-              <strong>
-                {members.find((member) => member.id === volumeMenu.id)?.name}
-              </strong>
-              <button
-                autoFocus
-                aria-label="Fechar volumes"
-                onClick={() => setVolumeMenu(null)}
-              >
+              <strong>{members.find((member) => member.id === volumeMenu.id)?.name}</strong>
+              <button autoFocus aria-label={t("Fechar volumes")} onClick={() => setVolumeMenu(null)}>
                 <X size={16} />
               </button>
             </div>
-            <p>Áudio individual · só muda para você</p>
-            {volumeControl(volumeMenu.id, "voice", "Voz do usuário")}
-            {volumeControl(volumeMenu.id, "screen", "Áudio da transmissão")}
+            <p>{t("Áudio individual · só muda para você")}</p>
+            {volumeControl(volumeMenu.id, "voice", t("Voz do usuário"))}
+            {volumeControl(volumeMenu.id, "screen", t("Áudio da transmissão"))}
             {!remote[volumeMenu.id]?.screen?.getAudioTracks().length && (
               <small className="volume-menu-note">
-                O ajuste da transmissão será usado quando ela enviar áudio.
+                {t("O ajuste da transmissão será usado quando ela enviar áudio.")}
               </small>
             )}
             <button
@@ -2030,7 +1781,7 @@ export default function Page() {
                 }
               }}
             >
-              Restaurar para 100%
+              {t("Restaurar para 100%")}
             </button>
           </Modal>
         </>
@@ -2053,7 +1804,7 @@ export default function Page() {
           cameraOn={cameraOn}
           busy={settingsBusy}
           speaking={!!speaking[session.id]}
-          notice={settingsNotice}
+          notice={notice(settingsNotice)}
           onInput={(id) => void changeInput(id)}
           onOutput={(id) => void changeOutput(id)}
           onBackground={(mode) => void changeBackground(mode)}
@@ -2065,9 +1816,7 @@ export default function Page() {
           onTest={() => {
             void mixer.current
               ?.testOutput()
-              .catch(() =>
-                setSettingsNotice("Não foi possível testar o áudio."),
-              );
+              .catch(() => setSettingsNotice(t("Não foi possível testar o áudio.")));
           }}
           onCamera={() => void toggleCamera()}
           onClose={() => setSettingsOpen(false)}
@@ -2087,12 +1836,12 @@ function Video({
   label: string;
   mirror?: boolean;
 }) {
+  const { t } = useLocale();
   const ref = useRef<HTMLVideoElement>(null),
     wrap = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
-    const update = () =>
-      setFullscreen(document.fullscreenElement === wrap.current);
+    const update = () => setFullscreen(document.fullscreenElement === wrap.current);
     document.addEventListener("fullscreenchange", update);
     return () => document.removeEventListener("fullscreenchange", update);
   }, []);
@@ -2112,10 +1861,8 @@ function Video({
       <video aria-label={label} ref={ref} autoPlay playsInline muted={muted} />
       <button
         className="fullscreen"
-        title={fullscreen ? "Sair da tela cheia" : "Tela cheia"}
-        aria-label={
-          (fullscreen ? "Sair da tela cheia: " : "Tela cheia: ") + label
-        }
+        title={fullscreen ? t("Sair da tela cheia") : t("Tela cheia")}
+        aria-label={(fullscreen ? t("Sair da tela cheia: ") : t("Tela cheia: ")) + label}
         aria-pressed={fullscreen}
         onClick={() => void toggleFullscreen()}
       >
@@ -2135,6 +1882,7 @@ function GainAudio({
   stream?: MediaStream;
   volume: number;
 }) {
+  const { t } = useLocale();
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
     if (!mixer || !stream) return;
@@ -2160,7 +1908,7 @@ function GainAudio({
           .catch(() => setBlocked(true));
       }}
     >
-      <Volume2 size={14} /> Ativar áudio recebido
+      <Volume2 size={14} /> {t("Ativar áudio recebido")}
     </button>
   ) : null;
 }

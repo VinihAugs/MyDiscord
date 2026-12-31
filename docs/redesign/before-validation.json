@@ -1,0 +1,18 @@
+{
+  "browser": "159.0.8154.113",
+  "backend": "PGlite with intercepted HTTP; ICE configuration without external servers",
+  "media": "Chromium synthetic devices",
+  "httpGuards": true,
+  "lobbyEscape": true,
+  "chat": true,
+  "mediaConnected": true,
+  "receivedAudio": true,
+  "remoteVideo": true,
+  "settingsAxe": [],
+  "roomAxe": [],
+  "closed": true,
+  "captureReleased": true,
+  "mobileOverflow": false,
+  "landingAxe": [],
+  "pageErrors": []
+}

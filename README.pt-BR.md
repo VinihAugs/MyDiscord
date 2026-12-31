@@ -1,8 +1,8 @@
-﻿# YODA COMMS
+# YODA COMMS
 
 [English](README.md) · [Aplicação em produção](https://mymy-ruddy.vercel.app)
 
-Salas temporárias por convite para chat, voz, webcam e compartilhamento de tela, com identidade visual inspirada em Counter-Strike. Cada participante escolhe um nickname; não existem contas de usuário.
+Salas temporárias por convite para chat, voz, webcam e compartilhamento de tela, com a identidade visual original [Midnight Violet](docs/redesign/README.md). Cada participante escolhe um nickname; não existem contas de usuário.
 
 ![Interface da sala capturada na aplicação local](docs/screenshots/room.png)
 
@@ -121,4 +121,4 @@ Uma malha com oito pessoas tem 28 pares e até sete cópias enviadas de cada fon
 
 Prioridades: concorrência com PostgreSQL real, automação de chamadas entre navegadores, testes móveis e de rede, limpeza agendada, telemetria sem tokens/mensagens e melhorias de polling orientadas por medição. Sinalização persistente e SFU devem depender de uso observado e custo operacional. A página ainda concentra parte importante da orquestração; extrações graduais precisam de testes de ciclo de vida.
 
-A interface está em português. Localização para inglês e japonês é trabalho futuro. Artes de mapas e favicon não têm origem/licença comprovada no repositório: veja o [inventário de assets](docs/ASSETS.md). Nenhuma licença para o código próprio foi escolhida nesta auditoria.
+A interface inicia em português brasileiro e oferece inglês pelo seletor de idioma. Artes de mapas e o favicon antigo não têm origem/licença comprovada no repositório: veja o [inventário de assets](docs/ASSETS.md). Nenhuma licença para o código próprio foi escolhida nesta auditoria.

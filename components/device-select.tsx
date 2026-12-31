@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "./locale";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 type Option = { value: string; label: string };
@@ -18,6 +19,7 @@ export function DeviceSelect({
   disabled?: boolean;
   onChange(value: string): void;
 }) {
+  const { t } = useLocale();
   const listId = useId(),
     root = useRef<HTMLDivElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
@@ -44,10 +46,7 @@ export function DeviceSelect({
     if (disabled) setOpen(false);
   }
   useEffect(() => {
-    if (open)
-      document
-        .getElementById(`${listId}-${active}`)
-        ?.scrollIntoView({ block: "nearest" });
+    if (open) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [open, active, listId]);
   const choose = (index: number) => {
     const option = options[index];
@@ -62,8 +61,7 @@ export function DeviceSelect({
       className="device-select"
       ref={root}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node))
-          setOpen(false);
+        if (!event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
       }}
     >
       <button
@@ -96,11 +94,7 @@ export function DeviceSelect({
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             const direction = event.key === "ArrowDown" ? 1 : -1;
-            setActive(
-              open
-                ? Math.max(0, Math.min(options.length - 1, active + direction))
-                : selected,
-            );
+            setActive(open ? Math.max(0, Math.min(options.length - 1, active + direction)) : selected);
             setOpen(true);
             return;
           }
@@ -115,16 +109,10 @@ export function DeviceSelect({
             choose(active);
             return;
           }
-          if (
-            event.key.length === 1 &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            event.key !== " "
-          ) {
+          if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && event.key !== " ") {
             const now = Date.now();
             search.current =
-              (now - lastKey.current > 700 ? "" : search.current) +
-              event.key.toLocaleLowerCase();
+              (now - lastKey.current > 700 ? "" : search.current) + event.key.toLocaleLowerCase();
             lastKey.current = now;
             const found = options.findIndex((option) =>
               option.label.toLocaleLowerCase().startsWith(search.current),
@@ -137,28 +125,18 @@ export function DeviceSelect({
         }}
       >
         <span className="device-select-indicator" />
-        <span className="device-select-value">
-          {options[selected]?.label || "Padrão do sistema"}
-        </span>
+        <span className="device-select-value">{options[selected]?.label || t("Padrão do sistema")}</span>
         <ChevronDown size={17} className={open ? "rotated" : ""} />
       </button>
       {open && (
-        <div
-          id={listId}
-          role="listbox"
-          aria-label={label}
-          className="device-select-options"
-        >
+        <div id={listId} role="listbox" aria-label={label} className="device-select-options">
           {options.map((option, index) => (
             <div
               key={option.value}
               id={`${listId}-${index}`}
               role="option"
               aria-selected={option.value === value}
-              className={
-                "device-select-option " +
-                (active === index ? "highlighted" : "")
-              }
+              className={"device-select-option " + (active === index ? "highlighted" : "")}
               onPointerMove={() => setActive(index)}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => choose(index)}
