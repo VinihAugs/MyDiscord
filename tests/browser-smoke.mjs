@@ -1,3 +1,4 @@
+import {checkLanguage, checkConnected, checkShare, inspect} from "./midnight.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -72,9 +73,13 @@ try {
   const a = await context.newPage();
   a.on("pageerror", (error) => errors.push(error.message));
   await a.goto(baseURL);
+  await checkLanguage(a);
   await a.getByRole("button", { name: "Entrar na sala", exact: true }).click();
   await a.getByRole("textbox", { name: "Seu nome" }).fill("Alice");
+  await inspect(a,"lobby");
+  assert.equal(await a.evaluate(()=>window.testStreams.length),0);
   await a.keyboard.press("Escape");
+  assert.equal(await a.evaluate(()=>document.activeElement.textContent.trim()),"Entrar na sala");
   results.lobbyEscape = (await a.getByRole("dialog").count()) === 0;
   await a.getByRole("button", { name: "Entrar na sala", exact: true }).click();
   await a.getByRole("textbox", { name: "Seu nome" }).fill("Alice");
@@ -163,9 +168,14 @@ try {
       throw error;
     });
   results.remoteVideo = true;
+  await checkConnected(a);
+  results.responsiveSession = true;
+  await checkShare(a);
+  results.syntheticShare = true;
   await a
     .getByRole("button", { name: "Configurações de voz e câmera" })
     .click();
+  await inspect(a,"settings");
   results.settingsAxe = (
     await new AxeBuilder({ page: a }).analyze()
   ).violations.map((v) => ({
@@ -174,6 +184,7 @@ try {
     nodes: v.nodes.map((n) => n.target),
   }));
   await a.keyboard.press("Escape");
+  assert.equal(await a.evaluate(()=>document.activeElement.matches(".settings-trigger")),true);
   results.roomAxe = (
     await new AxeBuilder({ page: a }).analyze()
   ).violations.map((v) => ({
